@@ -41,7 +41,7 @@ data class RevokedData(val revoked: Boolean)
 data class LoginRequest(
     val email: String,
     val password: String,
-    val client: String = "device",
+    val client: String,
     val deviceName: String? = null,
 )
 

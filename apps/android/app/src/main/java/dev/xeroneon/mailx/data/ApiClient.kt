@@ -23,6 +23,7 @@ sealed interface ApiResult<out T> {
 val ApiJson: Json = Json {
     ignoreUnknownKeys = true
     explicitNulls = false
+    encodeDefaults = true
 }
 
 fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
