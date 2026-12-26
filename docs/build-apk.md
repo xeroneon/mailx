@@ -5,13 +5,15 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.1.6 latest (`android-v1.1.6`, release id 175) — M3 complete + M4 UnifiedPush push.**
-`mailx-native-v1.1.6.apk` (8,194,502 bytes, SHA-256
-`92d107a7caf501ef5c3df4dd67add03a51d0f1f16ac16f4c139cfcde90a9a24a`,
-versionCode 10106, 14/14 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.6`
+**Status: v1.1.7 latest (`android-v1.1.7`, release id 178) — M3 complete + M4 UnifiedPush push.**
+`mailx-native-v1.1.7.apk` (8,194,502 bytes, SHA-256
+`743a668eb043018111744e0e6ee94de66a738dfdf27dbe6bf7fffda98d2f62e1`,
+versionCode 10107, 14/14 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.7`
 — bulk select/actions, move folder picker, attachment download, UnifiedPush
-notifications (ntfy distributor, channel, tap-to-open, quiet hours server).
+notifications (ntfy distributor, channel, tap-to-open, quiet hours server);
+test-notification tap opens the app without a bogus message lookup.
+v1.1.6 (id 175) first M3-complete/M4 build, superseded by the test-tap fix;
 v1.1.5 (id 174) star/read/archive/trash actions; v1.1.4 (id 170) Orb-style
 list + search; v1.1.3 (167) design refresh; v1.1.2 (165) reader redesign +
 Back/autosave; v1.1.1 (162) Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed
