@@ -93,7 +93,12 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.security.crypto)
-    implementation(libs.unifiedpush.connector)
+    // UnifiedPush connector pulls JVM `tink`; Security-Crypto uses `tink-android`.
+    // Excluding the JVM jar and pinning tink-android 1.17.0 keeps one class set.
+    implementation(libs.unifiedpush.connector) {
+        exclude(group = "com.google.crypto.tink", module = "tink")
+    }
+    implementation(libs.tink.android)
 
     testImplementation(libs.junit)
 }
