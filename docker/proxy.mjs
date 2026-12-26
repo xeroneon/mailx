@@ -24,6 +24,11 @@ function forward(clientReq, clientRes, target) {
       const pathname = (clientReq.url ?? '').split('?')[0]
       if (pathname === '/manifest.webmanifest') {
         headers['content-type'] = 'application/manifest+json; charset=utf-8'
+        headers['cache-control'] = 'public, max-age=300'
+      }
+      if (pathname === '/sw.js') {
+        // Browsers must always see the newest service worker, not an edge cache.
+        headers['cache-control'] = 'no-cache, no-store, must-revalidate'
       }
       clientRes.writeHead(proxyRes.statusCode ?? 502, headers)
       proxyRes.pipe(clientRes)
