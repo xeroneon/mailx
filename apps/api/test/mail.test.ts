@@ -400,6 +400,38 @@ describe('sync + read routes', () => {
     expect(operatorOnly.statusCode).toBe(400)
   })
 
+  it('emits new-mail events for unseen incremental inbox envelopes only', async () => {
+    const { accountId } = await setupSynced()
+    const events: Array<{ messageId: string; senderName: string; subject: string }> = []
+    const pushEngine = new SyncEngine({
+      db,
+      gateway,
+      now: () => nowMs,
+      initialLimit: 50,
+      onNewMail: (batch) => {
+        events.push(...batch)
+      },
+    })
+    // A second sync with no new mail must not emit anything (initial sync is silent).
+    await pushEngine.syncAccount(accountId)
+    expect(events).toHaveLength(0)
+
+    const inbox = gateway.store.folders.find((folder) => folder.path === 'INBOX') as FakeFolder
+    inbox.uidNext = 5
+    inbox.totalCount = 4
+    inbox.unreadCount = 3
+    ;(gateway.store.envelopes.INBOX ??= []).push(
+      env(4, 'Fresh inbox note', {
+        from: [{ name: 'Alice', email: 'alice@example.com' }],
+        flags: [],
+      }),
+    )
+    await pushEngine.syncAccount(accountId)
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ senderName: 'Alice', subject: 'Fresh inbox note' })
+    expect(events[0]!.messageId).toMatch(/^msg_/)
+  })
+
   it('updates flags, moves/archives and trashes messages', async () => {
     gateway.store.folders.push(
       {
