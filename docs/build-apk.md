@@ -5,9 +5,14 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.0.0 released (`android-v1.0.0`) — M1 native client.** Signed APK
-`mailx-native-v1.0.0.apk` on `xeroneon/mailx-releases` (Obtainium source).
-Release notes + SHA-256 live in the Forgejo release. Keystore at
+**Status: v1.0.0 released (`android-v1.0.0`, release id 154) — M1 native client.**
+Signed APK `mailx-native-v1.0.0.apk` (7,866,226 bytes, SHA-256
+`59414afc9c45fb8c66e3414c99adb5b921c43e86f61653044ef6d7e865b2bd9d`,
+signing cert SHA-256 `36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`)
+on `https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.0.0`
+(Obtainium source `https://git.xeroneon.dev/xeroneon/mailx-releases`).
+Built from commit `b4a9f1d` in a clean detached worktree; 10/10 JVM tests pass;
+v2 signature verified; anonymous download SHA matches. Keystore at
 `~/.secrets/mailx/mailx.keystore` (PKCS12, alias `mailx`), signing env at
 `~/.secrets/xeroneon-mailx-android-signing.env` — back these up; all future
 releases must be signed with the same keystore.
