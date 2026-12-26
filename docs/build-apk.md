@@ -5,14 +5,15 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.2.0 latest (`android-v1.2.0`, release id 182) — M5 polish complete.**
-`mailx-native-v1.2.0.apk` (8,243,654 bytes, SHA-256
-`3dfdc15813b4d7a91092a9ec732234946c8cbbef83037dee29ca9e264a3580d4`,
-versionCode 10200, 15/15 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.2.0`
-— appearance/theme + signature settings, contacts autocomplete, multiple
-Zoho accounts (switch/add), Settings screen expansion.
-v1.1.8 (id 179) push registration fix + Settings screen; v1.1.7 (id 178)
+**Status: v1.3.0 latest (`android-v1.3.0`, release id 183) — M6 extras complete.**
+`mailx-native-v1.3.0.apk` (8,276,422 bytes, SHA-256
+`cba16ba21cd29c6ea2f2bd94dd7d5c22cb830128449fd8c898597ea42679142a`,
+versionCode 10300, 16/16 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.3.0`
+— snooze dialog, templates in Settings + compose picker, API tokens
+(create/copy/revoke), export data share.
+v1.2.0 (id 182) M5 polish; v1.1.8 (id 179) push registration fix + Settings
+screen; v1.1.7 (id 178)
 M3-complete/M4 build; v1.1.5 (id 174) star/read/archive/trash actions; v1.1.4 (id 170) Orb-style
 list + search; v1.1.3 (167) design refresh; v1.1.2 (165) reader redesign +
 Back/autosave; v1.1.1 (162) Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed

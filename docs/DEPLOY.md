@@ -170,6 +170,23 @@
   opens sidebar drawer with backdrop, safe-area padding, 40px touch targets,
   overflow check at 390px = no horizontal scroll. Android theme pref persisted
   in AppPrefs and synced from server; MailXTheme(theme).
+- **M6 hardening/extras (live 2026-12-26, server 2.0.0):** `api_tokens`
+  (`mxp_` + base64url, SHA-256 hash stored, prefix shown; `resolveToken` falls
+  back to token lookup and returns a synthetic device Session + `apiToken`;
+  revoke returns 401), `templates` CRUD, `snoozes` job table. Snooze route moves
+  message via IMAP to Snoozed folder, deletes local row, records source path +
+  RFC Message-ID; `SnoozeEngine` (`apps/api/src/mail/snooze.ts`) sweeps every
+  60s (started in index.ts when sync enabled), finds message in Snoozed by
+  Message-ID (last 200 UIDs), moves back to original folder, marks done and
+  triggers sync. Live-verified full cycle: snooze 1 minute → Snoozed folder →
+  engine restored to INBOX after due time; test mail cleaned up. Templates UI
+  web Settings + compose Insert template; API tokens UI web + Android Settings;
+  export/import settings+templates only (no secrets); Android export shares
+  JSON via ACTION_SEND. Security headers added via Fastify onSend hook. Health
+  version bumped to 2.0.0 (health test + fixture updated). **Pitfall:** session
+  `Session` type has no `tokenHash` field; synthetic API-token session must
+  omit it. Android M6 = v1.3.0 (id 183, release 183; 8,276,422 bytes, SHA-256
+  `cba16ba2...42679142a`, code 10300, 16 JVM tests). Import is web-only.
 
 ## Deploy / upgrade
 

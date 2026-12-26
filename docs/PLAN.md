@@ -6,14 +6,16 @@ Android app (Kotlin/Compose), both backed by a MailX server that talks to
 Zoho over **IMAP + SMTP** and keeps a local indexed mail store so search,
 reading and the phone are fast and not throttled by Zoho.
 
-Status: **M5 complete** — live at `https://mail.xeroneon.dev`
-on Egghead (`192.168.1.108`) docker. M0–M4 complete (auth, Zoho IMAP sync,
+Status: **M6 complete (server 2.0.0)** — live at `https://mail.xeroneon.dev`
+on Egghead (`192.168.1.108`) docker. M0–M5 complete (auth, Zoho IMAP sync,
 sanitized reader, SMTP send, threading, IMAP drafts, FTS5 search, bulk
-organization, UnifiedPush ntfy notifications). M5 complete: signature/theme
-settings, history-derived contacts autocomplete, multiple Zoho accounts,
-web keyboard shortcuts (j/k/Enter/c/r/e///Esc), PWA manifest + offline service
-worker shell, mobile sidebar/drawer + responsive pass, light theme. Native
-Android v1.2.0 on Forgejo `xeroneon/mailx-releases`. Next: M6 hardening/extras.
+organization, UnifiedPush ntfy notifications, settings/signature/theme,
+contacts, multiple accounts, keyboard shortcuts, PWA offline shell, mobile
+drawer). M6 complete: personal API tokens (`mxp_…` bearer auth), reusable
+templates, snooze (move to Zoho Snoozed + 60s restore sweeper), export/import
+of settings + templates, security headers, self-host README/public release.
+Native Android v1.3.0 on Forgejo `xeroneon/mailx-releases`.
+All planned milestones are done.
 
 Repo: Forgejo `xeroneon/mailx` (+ public GitHub mirror `xeroneon/mailx`,
 AGPL-3.0). Android releases: Forgejo `xeroneon/mailx-releases` (Obtainium).
@@ -140,6 +142,10 @@ M4 adds: `GET/PUT /push/settings`, `POST /push/register`
 `POST /push/test`.
 M5 adds: `GET/PUT /settings` `{signature, theme: system|dark|light}`,
 `GET /contacts?q=&limit=` (contacts derived from message history).
+M6 adds: `GET/POST /tokens`, `DELETE /tokens/:id`; `GET/POST /templates`,
+`PATCH/DELETE /templates/:id`; `POST /messages/:id/snooze {minutes}`,
+`GET /snoozes`; `GET /export`, `POST /import`. API tokens authenticate with
+`Authorization: Bearer mxp_…` (hashed at rest, full mailbox access, revocable).
 Envelope: `{ok:true,data}` / `{ok:false,error:{code,message,details?}}`.
 Errors never 403 an unauthorized resource — unknown/foreign → 404.
 
@@ -201,7 +207,7 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
 | **M3 search + organization** | FTS search UI + operators (from:, subject:, has:attachment, is:unread, folder:), flags (read/star/flag), move/delete/archive, bulk actions, attachments download, Android search/filters | **DONE** |
 | **M4 notifications** | UnifiedPush (ntfy gateway) new-mail push, Android connector + channel + tap-to-open, unread badges, quiet hours | **DONE** |
 | **M5 polish** | PWA/offline, contacts autocomplete from history, signatures/settings, multiple accounts, keyboard shortcuts (j/k/c/r/e), dark/light + mobile responsive pass | **DONE** |
-| **M6 hardening / extras** | self-host docs + public release, optional Zoho REST API transport, app passwords/API tokens, templates/snooze, import/export | |
+| **M6 hardening / extras** | self-host docs + public release, optional Zoho REST API transport, app passwords/API tokens, templates/snooze, import/export | **DONE** (Zoho REST transport remains optional/unimplemented; IMAP/SMTP is the transport) |
 
 ## 4. Invariants any MailX change must keep
 
