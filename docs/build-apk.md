@@ -5,18 +5,18 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.1.4 latest (`android-v1.1.4`, release id 170) — Orb-style list + search.**
-`mailx-native-v1.1.4.apk` (7,915,378 bytes, SHA-256
-`bb27ce8e0546ffe23832d9acf84cfcc88968962202bddda348b0f659fee0a8a1`,
-versionCode 10104, 14/14 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.4`
-— Orb library-style card list (violet wash, subject-first, attachment marker)
-plus search with operators. v1.1.3 (id 167) design refresh; v1.1.2 (165)
-reader redesign + Back/autosave; v1.1.1 (162) Drafts; v1.1.0 (161)
-compose/threads; v1.0.2 fixed spinner hang; v1.0.1 fixed device-token login;
-v1.0.0 has the login bug — do not install. Same signing cert SHA-256
-`36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`.
-Earlier: v1.1.3 (167, SHA-256 `56801924...f366e3e326`), v1.0.2 (159, 7,866,226
+**Status: v1.1.5 latest (`android-v1.1.5`, release id 174) — star/read/archive/trash actions.**
+`mailx-native-v1.1.5.apk` (7,915,378 bytes, SHA-256
+`101a425f9a64fabc3586f5ba86e840a1217e00b7a9e4776fd19b31b86cbde665`,
+versionCode 10105, 14/14 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.5`
+— M3 organization actions in the reader (star, mark unread/read, archive,
+trash/delete forever). v1.1.4 (id 170) Orb-style list + search; v1.1.3 (167)
+design refresh; v1.1.2 (165) reader redesign + Back/autosave; v1.1.1 (162)
+Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed spinner hang; v1.0.1 fixed
+device-token login; v1.0.0 has the login bug — do not install. Same signing
+cert SHA-256 `36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`.
+Earlier: v1.1.4 (170, SHA-256 `bb27ce8e...fee0a8a1`), v1.0.2 (159, 7,866,226
 bytes, SHA-256 `8ff1e0f57663493dc13190422e7e40f93055226c4fc1bc2b5024173725163138`).
 Keystore at
 `~/.secrets/mailx/mailx.keystore` (PKCS12, alias `mailx`), signing env at

@@ -10,9 +10,10 @@ Status: **M3 in progress** — live at `https://mail.xeroneon.dev` on Egghead
 (`192.168.1.108`) docker. M0/M1/M2 complete (auth, Zoho IMAP connect + sync,
 sanitized reader, SMTP send, threading, conversations, IMAP drafts). M3
 started: FTS5 search with operators is live in the API, web and Android
-(`from:`, `subject:`, `is:unread`, `has:attachment`, `in:inbox`/`folder:`);
-flags/move/delete/bulk actions remain. Native Android v1.1.4 on Forgejo
-`xeroneon/mailx-releases`.
+(`from:`, `subject:`, `is:unread`, `has:attachment`, `in:inbox`/`folder:`), and
+message organization is live (star, read/unread, archive, trash/permanent
+delete, generic move API; web + Android reader actions). Bulk selection
+remains. Native Android v1.1.5 on Forgejo `xeroneon/mailx-releases`.
 
 Repo: Forgejo `xeroneon/mailx` (+ public GitHub mirror `xeroneon/mailx`,
 AGPL-3.0). Android releases: Forgejo `xeroneon/mailx-releases` (Obtainium).
@@ -130,7 +131,9 @@ hides Trash/Spam of other folders), `POST /drafts` (create or replace a draft
 in Zoho Drafts by Message-ID) and `DELETE /drafts?accountId=&messageId=`.
 M3 adds: `GET /search?q=&limit=` — FTS5 text + operators `from:`, `subject:`,
 `is:unread`, `has:attachment`, `in:`/`folder:`; returns `{items,total}`.
-Contract already defines: flags, move/delete (M3 remaining).
+`PATCH /messages/:id/flags` `{seen?,starred?,flagged?}`,
+`POST /messages/:id/move` `{folderId}`, `POST /messages/:id/archive`,
+`DELETE /messages/:id` (trash, then permanent from Trash).
 Envelope: `{ok:true,data}` / `{ok:false,error:{code,message,details?}}`.
 Errors never 403 an unauthorized resource — unknown/foreign → 404.
 
@@ -189,7 +192,7 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
 | **M0 foundations** | monorepo + contract/core/db/ui; API health + auth (cookie + bearer), SQLite schema incl. mail tables + FTS; web auth shell (login/signup + logged-in placeholder); Android skeleton (login + token store); Docker stack; logo; docs; Forgejo + GitHub + T3 project | **DONE** |
 | **M1 Zoho connect + inbox** | account connect (Zoho IMAP app password, test connection), sync engine + folder mapping, sidebar folders, message list, reader with sanitized HTML + attachments, Android folders/list/reader, live deploy to mail.xeroneon.dev | **DONE** |
 | **M2 compose + threading** | compose/reply/forward (SMTP + Sent append), drafts saved over IMAP, In-Reply-To/References threading, conversation view, Android compose/reply | **DONE** |
-| **M3 search + organization** | FTS search UI + operators (from:, subject:, has:attachment, is:unread, folder:), flags (read/star/flag), move/delete/archive, bulk actions, attachments download, Android search/filters | **PARTIAL — FTS search + operators + web/Android search shipped; flags, move/delete/archive, bulk actions pending** |
+| **M3 search + organization** | FTS search UI + operators (from:, subject:, has:attachment, is:unread, folder:), flags (read/star/flag), move/delete/archive, bulk actions, attachments download, Android search/filters | **PARTIAL — search + flags (star/read) + archive + trash/permanent delete + generic move API shipped on web/Android; bulk selection + label/folder picker UI remain** |
 | **M4 notifications** | UnifiedPush (ntfy gateway) new-mail push, Android connector + channel + tap-to-open, unread badges, quiet hours | |
 | **M5 polish** | PWA/offline, contacts autocomplete from history, signatures/settings, multiple accounts, keyboard shortcuts (j/k/c/r/e), dark/light + mobile responsive pass | |
 | **M6 hardening / extras** | self-host docs + public release, optional Zoho REST API transport, app passwords/API tokens, templates/snooze, import/export | |

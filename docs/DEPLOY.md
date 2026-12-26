@@ -77,8 +77,21 @@
   Orb library row cards — 12dp insets 6/4 on the black canvas, `#151A24` card
   with horizontal violet wash (stronger unread), subject first, meta sender +
   time (plus folder in search), 2-line snippet, neutral "with attachment"
-  marker. Consulted `~/orb/app/.../library/LibraryScreen.kt` +
+  marker. Consulted  `~/orb/app/.../library/LibraryScreen.kt` +
   `LibrarySpec.kt` as the design reference.
+- **Organization (M3, live 2026-12-26):** `PATCH /messages/:id/flags` updates
+  `\Seen`/`\Flagged` via IMAP and mirrors `seen/starred/flagged` + `flags_json`
+  locally (repo `updateMessageFlags`); `POST /messages/:id/move` moves via
+  ImapFlow `messageMove`, deletes the local row + FTS (`deleteMessageLocal`),
+  triggers `syncAccount` (destination reindexes on next sync);
+  `POST /messages/:id/archive` picks folder role/path archive; `DELETE
+  /messages/:id` moves to Trash unless already in Trash, then permanently
+  IMAP-deletes. Web reader actions: Star, Mark unread/read, Archive, Trash/
+  Delete forever. Android reader chips mirror these and update lists/counters
+  locally. Auto-mark-read on open is guarded (`autoReadRef` web) so "Mark
+  unread" isn't immediately re-read. Verified live end-to-end on a self-sent
+  test message: star → unread → archive (reindexed in Archive) → trash →
+  permanent delete from Trash. Bulk selection still to do.
 
 ## Deploy / upgrade
 
