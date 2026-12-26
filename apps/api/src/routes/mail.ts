@@ -413,13 +413,45 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         listFolders(db, account.id).find((folder) => folder.role === 'sent') ?? {
           path: 'Sent',
         }
-      await gateway.appendMessage(creds, sentFolder.path, raw, ['\\Seen'])
-      savedToSent = true
+      const sentPath = sentFolder.path
+      const targetId = normRfcId(messageId)
+      const findCopy = async (): Promise<boolean> => {
+        try {
+          const remoteFolders = await gateway.listFolders(creds)
+          const remoteSent =
+            remoteFolders.find((folder) => folder.path === sentPath) ??
+            remoteFolders.find((folder) => folder.specialUse?.toLowerCase() === '\\sent')
+          const uidNext = remoteSent?.uidNext
+          if (!remoteSent || !uidNext || uidNext <= 1) return false
+          const envelopes = await gateway.fetchEnvelopes(
+            creds,
+            remoteSent.path,
+            Math.max(1, uidNext - 12),
+            uidNext - 1,
+          )
+          return envelopes.some((envelope) => normRfcId(envelope.messageId) === targetId)
+        } catch {
+          return false
+        }
+      }
+      // Zoho SMTP usually auto-saves the sent message to Sent. Look for that
+      // copy before appending our own, otherwise every send shows up twice.
+      for (let attempt = 0; attempt < 4 && !savedToSent; attempt += 1) {
+        if (await findCopy()) {
+          savedToSent = true
+          break
+        }
+        if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 350))
+      }
+      if (!savedToSent) {
+        await gateway.appendMessage(creds, sentPath, raw, ['\\Seen'])
+        savedToSent = true
+      }
       if (deps.engine) {
         void deps.engine.syncAccount(account.id).catch(() => undefined)
       }
     } catch (err) {
-      req.log.warn({ err, accountId: account.id }, 'mail sent but Sent append failed')
+      req.log.warn({ err, accountId: account.id }, 'mail sent but Sent copy check/append failed')
     }
     return reply.send({ ok: true, data: { sent: true, savedToSent } })
   })

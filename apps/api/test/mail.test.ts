@@ -105,6 +105,7 @@ let nowMs = Date.UTC(2026, 11, 25, 20, 0, 0)
 let counter = 0
 let sentCalls: Array<{ raw: Buffer; envelope: { from: string; to: string[] } }> = []
 let failSend = false
+let autoSaveToSent = false
 
 function makeApp() {
   const config = loadConfig({
@@ -115,6 +116,7 @@ function makeApp() {
   })
   sentCalls = []
   failSend = false
+  autoSaveToSent = false
   engine = new SyncEngine({ db, gateway, now: () => nowMs, initialLimit: 50 })
   app = buildApp({
     config,
@@ -126,6 +128,18 @@ function makeApp() {
     sendRaw: async (_account, raw, envelope) => {
       if (failSend) throw new Error('SMTP rejected')
       sentCalls.push({ raw, envelope })
+      if (autoSaveToSent) {
+        const rawText = raw.toString('utf8')
+        const subject = /^Subject:\s*(.*)$/im.exec(rawText)?.[1]?.trim() ?? 'Sent'
+        const messageId = /^Message-ID:\s*(<[^>]+>)/im.exec(rawText)?.[1] ?? '<sent@example.com>'
+        const sent = gateway.store.folders.find((folder) => folder.path === 'Sent')
+        if (sent) {
+          sent.uidNext = (sent.uidNext ?? 1) + 1
+          gateway.store.envelopes.Sent?.push(
+            env((sent.uidNext ?? 2) - 1, subject, { messageId, flags: ['\\Seen'] }),
+          )
+        }
+      }
     },
   })
   return { config, engine }
@@ -660,6 +674,20 @@ describe('send + threads (M2)', () => {
     expect(text).toContain('Subject: Re: Appointment confirmation')
     expect(text).toContain('Sounds good, see you Friday.')
     expect(text).toMatch(/Message-ID: <mailx\./i)
+  })
+
+  it('detects Zoho SMTP auto-save in Sent instead of appending a duplicate', async () => {
+    const { cookie, accountId } = await setup()
+    autoSaveToSent = true
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/messages/send',
+      headers: { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' },
+      payload: { accountId, to: 'other@example.com', subject: 'Auto-saved sent', text: 'hello' },
+    })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().data).toEqual({ sent: true, savedToSent: true })
+    expect(gateway.appended).toHaveLength(0)
   })
 
   it('validates recipients, hides foreign accounts, and reports SMTP failures', async () => {
