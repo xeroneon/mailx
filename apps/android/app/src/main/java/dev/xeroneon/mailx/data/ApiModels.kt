@@ -1,0 +1,171 @@
+package dev.xeroneon.mailx.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class UserDto(
+    val id: String,
+    val email: String,
+    val displayName: String,
+    val role: String,
+    val createdAt: String,
+)
+
+@Serializable
+data class SessionDto(
+    val id: String,
+    val kind: String,
+    val deviceName: String? = null,
+    val createdAt: String,
+    val lastUsedAt: String,
+    val expiresAt: String,
+)
+
+@Serializable
+data class AuthData(
+    val user: UserDto,
+    val session: SessionDto,
+    val token: String? = null,
+)
+
+@Serializable
+data class MeData(
+    val user: UserDto,
+    val session: SessionDto,
+)
+
+@Serializable
+data class RevokedData(val revoked: Boolean)
+
+@Serializable
+data class LoginRequest(
+    val email: String,
+    val password: String,
+    val client: String = "device",
+    val deviceName: String? = null,
+)
+
+@Serializable
+data class ConnectRequest(
+    val email: String,
+    val password: String,
+)
+
+@Serializable
+data class ReadRequest(val read: Boolean = true)
+
+@Serializable
+data class ApiErrorBody(
+    val code: String? = null,
+    val message: String? = null,
+)
+
+@Serializable
+data class ApiErrorEnvelope(
+    val ok: Boolean = false,
+    val error: ApiErrorBody? = null,
+)
+
+// ── Mail (M1) ───────────────────────────────────────────────────────────────
+@Serializable
+data class AddressDto(
+    val name: String = "",
+    val email: String = "",
+)
+
+@Serializable
+data class AccountDto(
+    val id: String,
+    val provider: String = "zoho",
+    val email: String,
+    val displayName: String = "",
+    val imapHost: String = "",
+    val imapPort: Int = 993,
+    val smtpHost: String = "",
+    val smtpPort: Int = 587,
+    val lastSyncAt: String? = null,
+    val lastSyncError: String? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class FolderDto(
+    val id: String,
+    val name: String,
+    val path: String,
+    val role: String = "other",
+    val delimiter: String = "/",
+    val specialUse: String? = null,
+    val unreadCount: Int = 0,
+    val totalCount: Int = 0,
+    val lastSyncedAt: String? = null,
+)
+
+@Serializable
+data class AttachmentDto(
+    val id: String,
+    val filename: String,
+    val contentType: String = "application/octet-stream",
+    val sizeBytes: Int = 0,
+)
+
+@Serializable
+data class MessageSummaryDto(
+    val id: String,
+    val folderId: String,
+    val uid: Int = 0,
+    val messageId: String? = null,
+    val threadId: String? = null,
+    val subject: String = "",
+    val from: List<AddressDto> = emptyList(),
+    val to: List<AddressDto> = emptyList(),
+    val date: String = "",
+    val snippet: String = "",
+    val seen: Boolean = false,
+    val starred: Boolean = false,
+    val flagged: Boolean = false,
+    val hasAttachments: Boolean = false,
+    val sizeBytes: Int = 0,
+)
+
+@Serializable
+data class MessageDetailDto(
+    val id: String,
+    val folderId: String = "",
+    val subject: String = "",
+    val from: List<AddressDto> = emptyList(),
+    val to: List<AddressDto> = emptyList(),
+    val cc: List<AddressDto> = emptyList(),
+    val date: String = "",
+    val snippet: String = "",
+    val seen: Boolean = false,
+    val starred: Boolean = false,
+    val hasAttachments: Boolean = false,
+    val bodyText: String? = null,
+    val bodyHtml: String? = null,
+    val attachments: List<AttachmentDto> = emptyList(),
+)
+
+@Serializable
+data class AccountsData(val accounts: List<AccountDto> = emptyList())
+
+@Serializable
+data class AccountData(val account: AccountDto)
+
+@Serializable
+data class FoldersData(val folders: List<FolderDto> = emptyList())
+
+@Serializable
+data class MessagesData(
+    val items: List<MessageSummaryDto> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class MessageData(val message: MessageDetailDto)
+
+@Serializable
+data class SyncData(
+    val started: Boolean = false,
+    val syncing: Boolean = false,
+)

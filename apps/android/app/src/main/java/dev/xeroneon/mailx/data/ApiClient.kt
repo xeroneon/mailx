@@ -1,0 +1,180 @@
+package dev.xeroneon.mailx.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+sealed interface ApiResult<out T> {
+    data class Ok<T>(val value: T) : ApiResult<T>
+    data class Err(val message: String) : ApiResult<Nothing>
+}
+
+val ApiJson: Json = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+}
+
+fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(45, TimeUnit.SECONDS)
+    .build()
+
+/**
+ * MailX `/api/v1` client for the native app. Bearer device tokens ride on
+ * every request; responses use the shared `{ok,data}` / `{ok:false,error}`
+ * envelope from `@mailx/contract`.
+ */
+class ApiClient(
+    private val http: OkHttpClient = defaultHttpClient(),
+    private val json: Json = ApiJson,
+) {
+
+    // ── Auth ────────────────────────────────────────────────────────────────
+
+    suspend fun login(
+        origin: String,
+        email: String,
+        password: String,
+        deviceName: String,
+    ): ApiResult<AuthData> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(
+            LoginRequest.serializer(),
+            LoginRequest(email.trim(), password, "device", deviceName),
+        )
+        executeData(postJson(origin, "/api/v1/auth/login", null, body), AuthData.serializer())
+    }
+
+    suspend fun me(origin: String, token: String): ApiResult<MeData> = withContext(Dispatchers.IO) {
+        executeData(get(origin, "/api/v1/auth/me", token), MeData.serializer())
+    }
+
+    suspend fun logout(origin: String, token: String): ApiResult<RevokedData> =
+        withContext(Dispatchers.IO) {
+            executeData(postJson(origin, "/api/v1/auth/logout", token, "{}"), RevokedData.serializer())
+        }
+
+    // ── Mail accounts + folders ────────────────────────────────────────────
+
+    suspend fun accounts(origin: String, token: String): ApiResult<AccountsData> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/accounts", token), AccountsData.serializer())
+        }
+
+    suspend fun connectAccount(
+        origin: String,
+        token: String,
+        email: String,
+        password: String,
+    ): ApiResult<AccountData> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(
+            ConnectRequest.serializer(),
+            ConnectRequest(email.trim(), password),
+        )
+        executeData(postJson(origin, "/api/v1/accounts", token, body), AccountData.serializer())
+    }
+
+    suspend fun syncAccount(origin: String, token: String, accountId: String): ApiResult<SyncData> =
+        withContext(Dispatchers.IO) {
+            executeData(
+                postJson(origin, "/api/v1/accounts/$accountId/sync", token, "{}"),
+                SyncData.serializer(),
+            )
+        }
+
+    suspend fun folders(origin: String, token: String, accountId: String): ApiResult<FoldersData> =
+        withContext(Dispatchers.IO) {
+            executeData(
+                get(origin, "/api/v1/accounts/$accountId/folders", token),
+                FoldersData.serializer(),
+            )
+        }
+
+    // ── Messages ───────────────────────────────────────────────────────────
+
+    suspend fun messages(
+        origin: String,
+        token: String,
+        folderId: String,
+        limit: Int = 50,
+    ): ApiResult<MessagesData> = withContext(Dispatchers.IO) {
+        executeData(
+            get(origin, "/api/v1/folders/$folderId/messages?limit=$limit", token),
+            MessagesData.serializer(),
+        )
+    }
+
+    suspend fun message(origin: String, token: String, id: String): ApiResult<MessageData> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/messages/$id", token), MessageData.serializer())
+        }
+
+    suspend fun markRead(
+        origin: String,
+        token: String,
+        id: String,
+        read: Boolean = true,
+    ): ApiResult<MessageData> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(ReadRequest.serializer(), ReadRequest(read))
+        executeData(postJson(origin, "/api/v1/messages/$id/read", token, body), MessageData.serializer())
+    }
+
+    // ── Plumbing ───────────────────────────────────────────────────────────
+
+    private fun get(origin: String, path: String, token: String): Request {
+        return Request.Builder()
+            .url("${origin.trimEnd('/')}$path")
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+    }
+
+    private fun postJson(origin: String, path: String, token: String?, body: String): Request {
+        val builder = Request.Builder()
+            .url("${origin.trimEnd('/')}$path")
+            .header("Accept", "application/json")
+            .post(body.toRequestBody("application/json".toMediaType()))
+        if (token != null) builder.header("Authorization", "Bearer $token")
+        return builder.build()
+    }
+
+    private fun <T> executeData(request: Request, serializer: KSerializer<T>): ApiResult<T> {
+        return try {
+            http.newCall(request).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+                val ok = root?.get("ok")?.jsonPrimitive?.booleanOrNull == true
+                if (!response.isSuccessful || root == null || !ok) {
+                    val envelope = root?.let {
+                        runCatching { json.decodeFromJsonElement(ApiErrorEnvelope.serializer(), it) }
+                            .getOrNull()
+                    }
+                    val message = envelope?.error?.message ?: "Request failed (${response.code})"
+                    ApiResult.Err(message)
+                } else {
+                    val data = root["data"]
+                    if (data == null) {
+                        ApiResult.Err("Unexpected response from the server.")
+                    } else {
+                        ApiResult.Ok(json.decodeFromJsonElement(serializer, data))
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            ApiResult.Err("Can't reach the server. Check the URL and your connection.")
+        } catch (e: Exception) {
+            ApiResult.Err(e.message ?: "Something went wrong.")
+        }
+    }
+}
