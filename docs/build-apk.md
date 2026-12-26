@@ -5,16 +5,16 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.1.7 latest (`android-v1.1.7`, release id 178) — M3 complete + M4 UnifiedPush push.**
-`mailx-native-v1.1.7.apk` (8,194,502 bytes, SHA-256
-`743a668eb043018111744e0e6ee94de66a738dfdf27dbe6bf7fffda98d2f62e1`,
-versionCode 10107, 14/14 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.7`
-— bulk select/actions, move folder picker, attachment download, UnifiedPush
-notifications (ntfy distributor, channel, tap-to-open, quiet hours server);
-test-notification tap opens the app without a bogus message lookup.
-v1.1.6 (id 175) first M3-complete/M4 build, superseded by the test-tap fix;
-v1.1.5 (id 174) star/read/archive/trash actions; v1.1.4 (id 170) Orb-style
+**Status: v1.1.8 latest (`android-v1.1.8`, release id 179) — push registration fix + Settings screen.**
+`mailx-native-v1.1.8.apk` (8,227,270 bytes, SHA-256
+`cdea567fb6f91cb5b6453167909cb942bb86c2569269161c13478d115f8d6eee`,
+versionCode 10108, 14/14 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.8`
+— registers UnifiedPush with an Activity context (fixes 0 linked devices) and
+adds the native Settings screen (account, push status/distributor/endpoint,
+Reconnect, Choose distributor, Send test, quiet hours, sign out).
+v1.1.7 (id 178) M3-complete/M4 with test-tap fix; v1.1.6 (id 175) first
+M3-complete/M4 build; v1.1.5 (id 174) star/read/archive/trash actions; v1.1.4 (id 170) Orb-style
 list + search; v1.1.3 (167) design refresh; v1.1.2 (165) reader redesign +
 Back/autosave; v1.1.1 (162) Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed
 spinner hang; v1.0.1 fixed device-token login; v1.0.0 has the login bug — do

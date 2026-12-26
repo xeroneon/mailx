@@ -14,7 +14,8 @@ permanent delete, generic move, bulk actions, attachment download, web +
 Android UIs. M4 implemented: UnifiedPush via self-hosted ntfy (server fan-out
 on new INBOX mail, endpoint registration, quiet hours/timezone, test push,
 Android connector + notification channel + tap-to-open + badges; web
-Notifications panel). Native Android v1.1.7 on Forgejo `xeroneon/mailx-releases`.
+Notifications panel; Android Settings screen with push diagnostics/distributor
+picker/quiet hours). Native Android v1.1.8 on Forgejo `xeroneon/mailx-releases`.
 Next: M5 polish.
 
 Repo: Forgejo `xeroneon/mailx` (+ public GitHub mirror `xeroneon/mailx`,

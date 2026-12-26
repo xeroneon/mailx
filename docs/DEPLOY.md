@@ -133,6 +133,18 @@
   - Quiet-hours unit tests cover wrap/inside/outside/disabled; notifier tests
     cover per-endpoint dedupe + self-skip; sync test covers incremental-only
     new-mail events.
+- **v1.1.8 root-cause fix / Android Settings:** UnifiedPush 3.0.10's
+  `tryUseCurrentOrDefaultDistributor` only works when `context is Activity`;
+  passing `MailXApplication` made it silently return `false`, so no endpoint
+  was requested and the server showed 0 linked devices. Register from Compose
+  with `LocalContext.current` (MainActivity), not `app`. Added native Settings
+  screen (drawer → Settings): account card/sign out, push status, distributor
+  package (saved or installed list), local endpoint, server endpoint count,
+  Reconnect push, Choose distributor (`tryUseDefaultDistributor`), Send test,
+  quiet-hours editing, enable/disable toggle, setup checklist. Service
+  callbacks update `MailXApplication.pushStatus`; `pushRefreshTick` triggers
+  settings refresh when a device links. Requires Activity context for
+  `pickDistributor` too.
 
 ## Deploy / upgrade
 
