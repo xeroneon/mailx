@@ -7,6 +7,7 @@ import {
   apiArchiveMessage,
   apiBulkMessages,
   apiConnectAccount,
+  apiContacts,
   apiDeleteDraft,
   apiDeleteMessage,
   apiFolders,
@@ -19,14 +20,19 @@ import {
   apiSaveDraft,
   apiSearch,
   apiSendMessage,
+  apiSettings,
   apiSyncAccount,
   apiTestPush,
   apiThread,
   apiUpdateFlags,
   apiUpdatePushSettings,
+  apiUpdateSettings,
+  type ContactSuggestion,
+  type MailXSettings,
   type BulkAction,
   attachmentUrl,
 } from '~/lib/api'
+import { applyThemePreference } from '~/lib/theme'
 import { formatBytes, formatRelative, formatShortDate, initialsFromName } from '~/lib/format'
 
 const ROLE_GLYPHS: Record<string, string> = {
@@ -82,11 +88,22 @@ type ComposerDraft = {
 export function AppShell({ user }: { user: MeData['user'] }) {
   const queryClient = useQueryClient()
   const [signingOut, setSigningOut] = useState(false)
+  const [activeAccountId, setActiveAccountId] = useState<string | null>(null)
   const accountsQuery = useQuery({
     queryKey: ['accounts'],
     queryFn: apiAccounts,
     refetchInterval: 30_000,
   })
+  const settingsQuery = useQuery({
+    queryKey: ['settings'],
+    queryFn: apiSettings,
+    staleTime: 5 * 60_000,
+  })
+  useEffect(() => {
+    if (settingsQuery.data?.settings.theme) {
+      applyThemePreference(settingsQuery.data.settings.theme)
+    }
+  }, [settingsQuery.data?.settings.theme])
 
   async function signOut() {
     if (signingOut) return
@@ -127,7 +144,8 @@ export function AppShell({ user }: { user: MeData['user'] }) {
     )
   }
 
-  const account = accountsQuery.data.accounts[0]
+  const accounts = accountsQuery.data.accounts
+  const account = accounts.find((item) => item.id === activeAccountId) ?? accounts[0]
   if (!account) {
     return (
       <ConnectZoho
@@ -142,10 +160,17 @@ export function AppShell({ user }: { user: MeData['user'] }) {
 
   return (
     <MailWorkspace
+      key={account.id}
       user={user}
+      accounts={accounts}
       account={account}
       signingOut={signingOut}
       onSignOut={signOut}
+      onSelectAccount={(id) => setActiveAccountId(id)}
+      onAccountConnected={async (connected) => {
+        await accountsQuery.refetch()
+        setActiveAccountId(connected.id)
+      }}
     />
   )
 }
@@ -286,14 +311,20 @@ function ConnectZoho({
 // ── Mail workspace ──────────────────────────────────────────────────────────
 function MailWorkspace({
   user,
+  accounts,
   account,
   signingOut,
   onSignOut,
+  onSelectAccount,
+  onAccountConnected,
 }: {
   user: MeData['user']
+  accounts: MailAccount[]
   account: MailAccount
   signingOut: boolean
   onSignOut: () => void
+  onSelectAccount: (accountId: string) => void
+  onAccountConnected: (account: MailAccount) => Promise<void>
 }) {
   const queryClient = useQueryClient()
   const [folderId, setFolderId] = useState<string | null>(null)
@@ -312,8 +343,43 @@ function MailWorkspace({
   const [pushBusy, setPushBusy] = useState(false)
   const [quietStart, setQuietStart] = useState('22:00')
   const [quietEnd, setQuietEnd] = useState('07:00')
+  const [showSettings, setShowSettings] = useState(false)
+  const [showAddAccount, setShowAddAccount] = useState(false)
+  const [settingsDraft, setSettingsDraft] = useState<{
+    signature: string
+    theme: MailXSettings['theme']
+  }>({ signature: '', theme: 'system' })
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null)
+  const [settingsBusy, setSettingsBusy] = useState(false)
+  const [cursorIndex, setCursorIndex] = useState(-1)
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [online, setOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
+  const searchRef = useRef<HTMLInputElement | null>(null)
   const autoReadRef = useRef<string | null>(null)
   const lastMessageIdRef = useRef<string | null>(null)
+
+  const settingsQuery = useQuery({
+    queryKey: ['settings'],
+    queryFn: apiSettings,
+  })
+  const userSettings = settingsQuery.data?.settings ?? { signature: '', theme: 'system' as const }
+  useEffect(() => {
+    if (settingsQuery.data?.settings) {
+      applyThemePreference(settingsQuery.data.settings.theme)
+    }
+  }, [settingsQuery.data?.settings])
+  useEffect(() => {
+    const goOnline = () => setOnline(true)
+    const goOffline = () => setOnline(false)
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
 
   const foldersQuery = useQuery({
     queryKey: ['folders', account.id],
@@ -579,12 +645,13 @@ function MailWorkspace({
   }
 
   function openCompose() {
+    const sig = userSettings.signature.trim()
     setComposer({
       title: 'Compose',
       to: '',
       cc: '',
       subject: '',
-      text: '',
+      text: sig ? `\n\n${sig}` : '',
       inReplyTo: null,
       draftMessageId: null,
     })
@@ -636,15 +703,46 @@ function MailWorkspace({
             `On ${new Date(current.date).toLocaleString()}, ${fromEmail} wrote:`,
             ...quote.split('\n').map((line) => `> ${line}`),
           ].join('\n')
+    const sig = userSettings.signature.trim()
     setComposer({
       title: mode === 'forward' ? 'Forward' : mode === 'replyAll' ? 'Reply all' : 'Reply',
       to: mode === 'forward' ? '' : fromEmail,
       cc: ccList.join(', '),
       subject:
         mode === 'forward' ? forwardSubject(current.subject) : replySubject(current.subject),
-      text: quoted,
+      text: sig ? `${sig}\n${quoted}` : quoted,
       inReplyTo: mode === 'forward' ? null : current.messageId,
     })
+  }
+
+  function openSettings() {
+    setSettingsDraft({
+      signature: userSettings.signature,
+      theme: userSettings.theme,
+    })
+    setSettingsNotice(null)
+    setShowSettings(true)
+  }
+
+  async function saveSettings(event: FormEvent) {
+    event.preventDefault()
+    if (settingsBusy) return
+    setSettingsBusy(true)
+    setSettingsNotice(null)
+    try {
+      const result = await apiUpdateSettings({
+        signature: settingsDraft.signature,
+        theme: settingsDraft.theme,
+      })
+      queryClient.setQueryData(['settings'], result)
+      applyThemePreference(result.settings.theme)
+      setSettingsNotice('Settings saved.')
+      window.setTimeout(() => setSettingsNotice(null), 3000)
+    } catch (err) {
+      setSettingsNotice(err instanceof Error ? err.message : 'Could not save settings.')
+    } finally {
+      setSettingsBusy(false)
+    }
   }
 
   async function handleDraftSaved() {
@@ -686,9 +784,103 @@ function MailWorkspace({
     account.lastSyncError ||
     null
 
+  // Keyboard shortcuts: j/k move cursor, Enter opens, c compose, r reply,
+  // e archive, / searches, Escape backs out. Ignored while typing.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.closest('input, textarea, select, [contenteditable="true"]') ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if (composer || showNotifications || showSettings || showAddAccount) return
+      if (event.key === 'c') {
+        event.preventDefault()
+        openCompose()
+        return
+      }
+      if (event.key === '/') {
+        event.preventDefault()
+        searchRef.current?.focus()
+        return
+      }
+      if (event.key === 'j' || event.key === 'k') {
+        if (items.length === 0) return
+        event.preventDefault()
+        setCursorIndex((current) => {
+          if (current < 0) return event.key === 'j' ? 0 : items.length - 1
+          return event.key === 'j'
+            ? Math.min(items.length - 1, current + 1)
+            : Math.max(0, current - 1)
+        })
+        return
+      }
+      if (event.key === 'Enter' && cursorIndex >= 0 && items[cursorIndex]) {
+        event.preventDefault()
+        const targetItem = items[cursorIndex]
+        if (selectMode) toggleSelected(targetItem.id)
+        else setMessageId(targetItem.id)
+        return
+      }
+      if (event.key === 'Escape') {
+        if (messageId) {
+          event.preventDefault()
+          setMessageId(null)
+        } else if (selectMode) {
+          event.preventDefault()
+          setSelectMode(false)
+          setSelectedIds(new Set())
+        }
+        return
+      }
+      if (!detail) return
+      if (event.key === 'r') {
+        event.preventDefault()
+        openReply(detail, 'reply')
+      } else if (event.key === 'e') {
+        const role = folders.find((folder) => folder.id === detail.folderId)?.role ?? 'other'
+        if (['inbox', 'notification', 'other'].includes(role)) {
+          event.preventDefault()
+          void handleArchive(detail)
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  useEffect(() => {
+    if (cursorIndex >= items.length) setCursorIndex(items.length > 0 ? items.length - 1 : -1)
+  }, [items.length, cursorIndex])
+
+  useEffect(() => {
+    if (cursorIndex < 0) return
+    document.querySelector('.mx-msg.is-cursor')?.scrollIntoView({ block: 'nearest' })
+  }, [cursorIndex])
+
   return (
     <div className={`mx-mail${messageId ? ' reading' : ''}`}>
-      <aside className="mx-sidebar" aria-label="Mailbox">
+      {!online ? (
+        <div className="mx-offline-banner" role="status">
+          You're offline — MailX needs a connection to load and sync mail. Reconnect to continue.
+        </div>
+      ) : null}
+      {mobileSidebarOpen ? (
+        <button
+          type="button"
+          className="mx-sidebar-backdrop"
+          aria-label="Close mailbox menu"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      ) : null}
+      <aside
+        className={`mx-sidebar${mobileSidebarOpen ? ' is-open' : ''}`}
+        aria-label="Mailbox"
+      >
         <div className="mx-brand">
           <img src="/favicon.svg" alt="" width={28} height={28} />
           <span>MailX</span>
@@ -703,6 +895,33 @@ function MailWorkspace({
             <span>{account.email}</span>
           </div>
         </div>
+        {accounts.length > 1 ? (
+          <select
+            className="mx-account-select"
+            value={account.id}
+            aria-label="Switch Zoho account"
+            onChange={(event) => {
+              onSelectAccount(event.target.value)
+              setMobileSidebarOpen(false)
+            }}
+          >
+            {accounts.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.email}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <button
+          className="mx-add-account-btn"
+          type="button"
+          onClick={() => {
+            setShowAddAccount(true)
+            setMobileSidebarOpen(false)
+          }}
+        >
+          + Add Zoho account
+        </button>
 
         <button className="mx-btn mx-btn-primary mx-compose-btn" type="button" onClick={openCompose}>
           Compose
@@ -764,15 +983,29 @@ function MailWorkspace({
             <span>{user.displayName}</span>
             <small>{user.email}</small>
           </div>
+          <p className="mx-keys-hint" aria-hidden="true">
+            j/k move · Enter open · c compose · r reply · e archive
+          </p>
           <button
             className="mx-btn mx-btn-ghost"
             type="button"
             onClick={() => {
               setPushNotice(null)
               setShowNotifications(true)
+              setMobileSidebarOpen(false)
             }}
           >
             Notifications
+          </button>
+          <button
+            className="mx-btn mx-btn-ghost"
+            type="button"
+            onClick={() => {
+              openSettings()
+              setMobileSidebarOpen(false)
+            }}
+          >
+            Settings
           </button>
           <button className="mx-btn mx-btn-ghost" type="button" onClick={onSignOut} disabled={signingOut}>
             {signingOut ? 'Signing out…' : 'Sign out'}
@@ -783,8 +1016,18 @@ function MailWorkspace({
       <section className="mx-listpane" aria-label="Messages">
         <header className="mx-listhead">
           <div className="mx-mobilebar">
-            <span className="mx-brand-mini">
-              <img src="/favicon.svg" alt="" width={24} height={24} /> MailX
+            <span className="mx-mobilebar-left">
+              <button
+                type="button"
+                className="mx-mobile-menu"
+                aria-label="Open mailbox menu"
+                onClick={() => setMobileSidebarOpen(true)}
+              >
+                ☰
+              </button>
+              <span className="mx-brand-mini">
+                <img src="/favicon.svg" alt="" width={24} height={24} /> MailX
+              </span>
             </span>
             <button className="mx-btn mx-btn-ghost mx-btn-tiny" type="button" onClick={onSignOut}>
               Sign out
@@ -818,6 +1061,7 @@ function MailWorkspace({
             }}
           >
             <input
+              ref={searchRef}
               className="mx-input"
               type="search"
               value={searchInput}
@@ -918,11 +1162,11 @@ function MailWorkspace({
               </p>
             </div>
           ) : (
-            items.map((m) => (
+            items.map((m, index) => (
               <button
                 key={m.id}
                 type="button"
-                className={`mx-msg${m.seen ? '' : ' is-unread'}${m.id === messageId && !selectMode ? ' is-selected' : ''}${selectedIds.has(m.id) ? ' is-checked' : ''}`}
+                className={`mx-msg${m.seen ? '' : ' is-unread'}${m.id === messageId && !selectMode ? ' is-selected' : ''}${selectedIds.has(m.id) ? ' is-checked' : ''}${index === cursorIndex ? ' is-cursor' : ''}`}
                 onClick={() => (selectMode ? toggleSelected(m.id) : setMessageId(m.id))}
               >
                 <span className="mx-msg-top">
@@ -1130,6 +1374,7 @@ function MailWorkspace({
           key={`${composer.title}:${composer.inReplyTo ?? ''}:${composer.subject}:${composer.to}`}
           accountId={account.id}
           initial={composer}
+          signature={userSettings.signature}
           onClose={() => setComposer(null)}
           onSent={handleSent}
           onDraftSaved={handleDraftSaved}
@@ -1238,6 +1483,221 @@ function MailWorkspace({
           </div>
         </div>
       ) : null}
+
+      {showSettings ? (
+        <div
+          className="mx-modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setShowSettings(false)}
+        >
+          <div
+            className="mx-settings-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Settings"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="mx-composer-head">
+              <strong>Settings</strong>
+              <button
+                type="button"
+                className="mx-composer-close"
+                aria-label="Close settings"
+                onClick={() => setShowSettings(false)}
+              >
+                ×
+              </button>
+            </div>
+            <form className="mx-form mx-settings-form" onSubmit={saveSettings}>
+              <label className="mx-field">
+                <span>Email signature</span>
+                <textarea
+                  className="mx-input mx-signature-input"
+                  rows={4}
+                  placeholder={'— Sent from MailX\nname@example.com'}
+                  value={settingsDraft.signature}
+                  onChange={(event) =>
+                    setSettingsDraft((current) => ({ ...current, signature: event.target.value }))
+                  }
+                  disabled={settingsBusy}
+                />
+                <small className="mx-field-hint">
+                  Added automatically at the top of new messages, replies and forwards. Leave empty for
+                  no signature.
+                </small>
+              </label>
+              <label className="mx-field">
+                <span>Theme</span>
+                <select
+                  className="mx-input"
+                  value={settingsDraft.theme}
+                  onChange={(event) =>
+                    setSettingsDraft((current) => ({
+                      ...current,
+                      theme: event.target.value as MailXSettings['theme'],
+                    }))
+                  }
+                  disabled={settingsBusy}
+                >
+                  <option value="system">Match system</option>
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                </select>
+              </label>
+              <p className="mx-meta-line">
+                Keyboard: j/k move · Enter open · c compose · r reply · e archive · / search · Esc back.
+              </p>
+              {settingsNotice ? (
+                <p className="mx-notify-note" role="status">
+                  {settingsNotice}
+                </p>
+              ) : null}
+              <div className="mx-composer-actions">
+                <button
+                  type="button"
+                  className="mx-btn mx-btn-ghost"
+                  onClick={() => setShowSettings(false)}
+                  disabled={settingsBusy}
+                >
+                  Close
+                </button>
+                <button type="submit" className="mx-btn mx-btn-primary" disabled={settingsBusy}>
+                  {settingsBusy ? 'Saving…' : 'Save settings'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {showAddAccount ? (
+        <AddAccountModal
+          onClose={() => setShowAddAccount(false)}
+          onConnected={async (connected) => {
+            setShowAddAccount(false)
+            await onAccountConnected(connected)
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function AddAccountModal({
+  onClose,
+  onConnected,
+}: {
+  onClose: () => void
+  onConnected: (account: MailAccount) => Promise<void>
+}) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    const cleanEmail = email.trim()
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Enter your Zoho Mail address.')
+      return
+    }
+    if (!password) {
+      setError('Enter your Zoho app-specific password.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await apiConnectAccount({ email: cleanEmail, password })
+      await onConnected(result.account)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not connect the account.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mx-modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <div
+        className="mx-settings-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add Zoho account"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="mx-composer-head">
+          <strong>Add Zoho account</strong>
+          <button
+            type="button"
+            className="mx-composer-close"
+            aria-label="Close add account"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <form className="mx-form mx-settings-form" onSubmit={submit} noValidate>
+          <p className="mx-notify-note">
+            Connect another Zoho mailbox to this MailX login. The app password is verified once and
+            stored only on your MailX server; switch accounts from the sidebar.
+          </p>
+          <label className="mx-field">
+            <span>Zoho email</span>
+            <input
+              className="mx-input"
+              type="email"
+              autoComplete="username"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              disabled={busy}
+              required
+            />
+          </label>
+          <label className="mx-field">
+            <span>Zoho app-specific password</span>
+            <div className="mx-password">
+              <input
+                className="mx-input"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="off"
+                placeholder="From Zoho Account → Security → App Passwords"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                disabled={busy}
+                required
+              />
+              <button
+                type="button"
+                className="mx-eye"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((value) => !value)}
+                disabled={busy}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          </label>
+          {error ? (
+            <p className="mx-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="mx-composer-actions">
+            <button type="button" className="mx-btn mx-btn-ghost" onClick={onClose} disabled={busy}>
+              Cancel
+            </button>
+            <button type="submit" className="mx-btn mx-btn-primary" disabled={busy}>
+              {busy ? 'Connecting…' : 'Connect account'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }
@@ -1245,12 +1705,14 @@ function MailWorkspace({
 function ComposerOverlay({
   accountId,
   initial,
+  signature,
   onClose,
   onSent,
   onDraftSaved,
 }: {
   accountId: string
   initial: ComposerDraft
+  signature: string
   onClose: () => void
   onSent: () => Promise<void>
   onDraftSaved: () => Promise<void>
@@ -1263,10 +1725,44 @@ function ComposerOverlay({
   const [savingDraft, setSavingDraft] = useState(false)
   const [draftId, setDraftId] = useState<string | null>(initial.draftMessageId ?? null)
   const [error, setError] = useState<string | null>(null)
+  const [activeAddressField, setActiveAddressField] = useState<'to' | 'cc' | null>(null)
+  const [contactQuery, setContactQuery] = useState('')
+  const contactsQuery = useQuery({
+    queryKey: ['contacts', contactQuery],
+    queryFn: () => apiContacts(contactQuery, 6),
+    enabled: contactQuery.trim().length >= 1,
+    staleTime: 30_000,
+  })
+  const contactSuggestions = contactQuery.trim()
+    ? (contactsQuery.data?.contacts ?? [])
+    : []
+
+  function updateAddressField(field: 'to' | 'cc', value: string) {
+    if (field === 'to') setTo(value)
+    else setCc(value)
+    setActiveAddressField(field)
+    const lastPart = value.split(',').pop()?.trim() ?? ''
+    setContactQuery(lastPart.length >= 1 ? lastPart : '')
+  }
+
+  function chooseContact(field: 'to' | 'cc', contact: ContactSuggestion) {
+    const current = field === 'to' ? to : cc
+    const parts = current.split(',')
+    parts[parts.length - 1] = contact.name
+      ? `${contact.name} <${contact.email}>`
+      : contact.email
+    const next = parts.join(', ')
+    if (field === 'to') setTo(next)
+    else setCc(next)
+    setContactQuery('')
+    setActiveAddressField(null)
+  }
 
   async function closeWithAutoSave() {
     if (busy || savingDraft) return
-    const hasContent = Boolean(to.trim() || cc.trim() || subject.trim() || text.trim())
+    const sig = signature.trim()
+    const meaningfulText = !initial.draftMessageId && text.trim() === sig ? '' : text.trim()
+    const hasContent = Boolean(to.trim() || cc.trim() || subject.trim() || meaningfulText)
     const changed =
       to !== initial.to ||
       cc !== initial.cc ||
@@ -1377,32 +1873,84 @@ function ComposerOverlay({
             }
           }}
         >
-          <label className="mx-field">
-            <span>To</span>
-            <input
-              className="mx-input"
-              name="to"
-              type="text"
-              placeholder="name@example.com, other@example.com"
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-              disabled={busy}
-              autoFocus
-              required
-            />
-          </label>
-          <label className="mx-field">
-            <span>Cc</span>
-            <input
-              className="mx-input"
-              name="cc"
-              type="text"
-              placeholder="Optional"
-              value={cc}
-              onChange={(event) => setCc(event.target.value)}
-              disabled={busy}
-            />
-          </label>
+          <div className="mx-field mx-contact-field">
+            <label htmlFor="mx-compose-to">To</label>
+            <div className="mx-contact-wrap">
+              <input
+                id="mx-compose-to"
+                className="mx-input"
+                name="to"
+                type="text"
+                autoComplete="off"
+                placeholder="name@example.com, other@example.com"
+                value={to}
+                onChange={(event) => updateAddressField('to', event.target.value)}
+                onFocus={() => setActiveAddressField('to')}
+                onBlur={() => setActiveAddressField(null)}
+                disabled={busy}
+                autoFocus
+                required
+              />
+              {activeAddressField === 'to' && contactSuggestions.length > 0 ? (
+                <div className="mx-contact-suggestions" role="listbox" aria-label="Contact suggestions">
+                  {contactSuggestions.map((contact) => (
+                    <button
+                      key={contact.email}
+                      type="button"
+                      className="mx-contact-suggestion"
+                      role="option"
+                      aria-selected="false"
+                      onMouseDown={(event) => {
+                        event.preventDefault()
+                        chooseContact('to', contact)
+                      }}
+                    >
+                      <strong>{contact.name || contact.email}</strong>
+                      {contact.name ? <small>{contact.email}</small> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+          <div className="mx-field mx-contact-field">
+            <label htmlFor="mx-compose-cc">Cc</label>
+            <div className="mx-contact-wrap">
+              <input
+                id="mx-compose-cc"
+                className="mx-input"
+                name="cc"
+                type="text"
+                autoComplete="off"
+                placeholder="Optional"
+                value={cc}
+                onChange={(event) => updateAddressField('cc', event.target.value)}
+                onFocus={() => setActiveAddressField('cc')}
+                onBlur={() => setActiveAddressField(null)}
+                disabled={busy}
+              />
+              {activeAddressField === 'cc' && contactSuggestions.length > 0 ? (
+                <div className="mx-contact-suggestions" role="listbox" aria-label="Contact suggestions">
+                  {contactSuggestions.map((contact) => (
+                    <button
+                      key={contact.email}
+                      type="button"
+                      className="mx-contact-suggestion"
+                      role="option"
+                      aria-selected="false"
+                      onMouseDown={(event) => {
+                        event.preventDefault()
+                        chooseContact('cc', contact)
+                      }}
+                    >
+                      <strong>{contact.name || contact.email}</strong>
+                      {contact.name ? <small>{contact.email}</small> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
           <label className="mx-field">
             <span>Subject</span>
             <input

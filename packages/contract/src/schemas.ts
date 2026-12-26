@@ -333,6 +333,43 @@ export const searchResponseSchema = okEnvelope(
   z.object({ items: z.array(messageSummarySchema), total: z.number().int().nonnegative() }),
 )
 
+export const themePreferenceSchema = z.enum(['system', 'dark', 'light'])
+
+export const userSettingsSchema = z.object({
+  signature: z.string(),
+  theme: themePreferenceSchema,
+})
+
+export const settingsResponseSchema = okEnvelope(
+  z.object({ settings: userSettingsSchema }),
+)
+
+export const updateSettingsRequestSchema = z
+  .object({
+    signature: z.string().max(10_000).optional(),
+    theme: themePreferenceSchema.optional(),
+  })
+  .refine((value) => value.signature !== undefined || value.theme !== undefined, {
+    message: 'Provide signature or theme.',
+  })
+
+export const contactSchema = z.object({
+  name: z.string(),
+  email: z.string(),
+  count: z.number().int().nonnegative(),
+})
+
+export const contactsResponseSchema = okEnvelope(
+  z.object({ contacts: z.array(contactSchema) }),
+)
+
+export type ThemePreference = z.infer<typeof themePreferenceSchema>
+export type UserSettings = z.infer<typeof userSettingsSchema>
+export type UserSettingsData = z.infer<typeof settingsResponseSchema>['data']
+export type UpdateSettingsInput = z.infer<typeof updateSettingsRequestSchema>
+export type Contact = z.infer<typeof contactSchema>
+export type ContactsData = z.infer<typeof contactsResponseSchema>['data']
+
 export const threadResponseSchema = okEnvelope(
   z.object({ items: z.array(messageSummarySchema) }),
 )

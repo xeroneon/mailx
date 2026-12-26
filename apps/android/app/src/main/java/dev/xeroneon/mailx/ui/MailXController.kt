@@ -13,6 +13,7 @@ import dev.xeroneon.mailx.data.AccountDto
 import dev.xeroneon.mailx.data.AddressDto
 import dev.xeroneon.mailx.data.ApiResult
 import dev.xeroneon.mailx.data.AttachmentDto
+import dev.xeroneon.mailx.data.ContactDto
 import dev.xeroneon.mailx.data.FolderDto
 import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
@@ -22,6 +23,8 @@ import dev.xeroneon.mailx.data.SaveDraftRequest
 import dev.xeroneon.mailx.data.SendMessageRequest
 import dev.xeroneon.mailx.data.UpdateFlagsRequest
 import dev.xeroneon.mailx.data.UpdatePushSettingsRequest
+import dev.xeroneon.mailx.data.UpdateSettingsRequest
+import dev.xeroneon.mailx.data.UserSettingsDto
 import dev.xeroneon.mailx.domain.AuthRules
 import dev.xeroneon.mailx.domain.MailRules
 import dev.xeroneon.mailx.push.MailXPushService
@@ -59,7 +62,19 @@ class MailXController(private val app: MailXApplication) {
         private set
     var me by mutableStateOf<MeData?>(null)
         private set
+    var accounts by mutableStateOf<List<AccountDto>>(emptyList())
+        private set
     var account by mutableStateOf<AccountDto?>(null)
+        private set
+    var addingAccount by mutableStateOf(false)
+        private set
+    var userSettings by mutableStateOf<UserSettingsDto?>(null)
+        private set
+    var settingsLoading by mutableStateOf(false)
+        private set
+    var settingsNotice by mutableStateOf<String?>(null)
+        private set
+    var contactSuggestions by mutableStateOf<List<ContactDto>>(emptyList())
         private set
     var folders by mutableStateOf<List<FolderDto>>(emptyList())
         private set
@@ -121,6 +136,10 @@ class MailXController(private val app: MailXApplication) {
         get() = app.prefs.origin() ?: AuthRules.DEFAULT_ORIGIN
     val initialEmail: String
         get() = app.prefs.email().orEmpty()
+    val themePreference: String
+        get() = app.prefs.theme()
+    val signature: String
+        get() = userSettings?.signature?.trim().orEmpty()
 
     val currentFolder: FolderDto?
         get() = folders.firstOrNull { it.id == selectedFolderId }
@@ -361,7 +380,116 @@ class MailXController(private val app: MailXApplication) {
     fun openSettings() {
         showSettings = true
         pushNotice = null
+        settingsNotice = null
         refreshPushSettingsAsync()
+        loadUserSettingsAsync()
+    }
+
+    fun loadUserSettingsAsync() {
+        val o = origin
+        val t = token() ?: return
+        scope.launch { loadUserSettings(o, t) }
+    }
+
+    private suspend fun loadUserSettings(o: String, t: String) {
+        when (val res = app.api.settings(o, t)) {
+            is ApiResult.Ok -> {
+                val settings = res.value.settings
+                userSettings = settings
+                val theme = if (settings.theme == "dark" || settings.theme == "light") settings.theme else "system"
+                if (app.prefs.theme() != theme) app.prefs.saveTheme(theme)
+            }
+            is ApiResult.Err -> Unit
+        }
+    }
+
+    fun saveUserSettingsAsync(signature: String, theme: String) {
+        val o = origin
+        val t = token() ?: return
+        settingsLoading = true
+        settingsNotice = null
+        error = null
+        scope.launch {
+            when (
+                val res = app.api.updateSettings(
+                    o,
+                    t,
+                    UpdateSettingsRequest(signature = signature, theme = theme),
+                )
+            ) {
+                is ApiResult.Ok -> {
+                    val settings = res.value.settings
+                    userSettings = settings
+                    app.prefs.saveTheme(settings.theme)
+                    settingsNotice = "Settings saved."
+                    delay(3000)
+                    if (settingsNotice == "Settings saved.") settingsNotice = null
+                }
+                is ApiResult.Err -> error = res.message
+            }
+            settingsLoading = false
+        }
+    }
+
+    fun searchContactsAsync(query: String) {
+        val trimmed = query.trim()
+        contactsQueryToken += 1
+        val tokenAtRequest = contactsQueryToken
+        if (trimmed.isEmpty()) {
+            contactSuggestions = emptyList()
+            return
+        }
+        val o = origin
+        val t = token() ?: return
+        scope.launch {
+            delay(180)
+            if (tokenAtRequest != contactsQueryToken) return@launch
+            when (val res = app.api.contacts(o, t, trimmed, 6)) {
+                is ApiResult.Ok -> {
+                    if (tokenAtRequest == contactsQueryToken) contactSuggestions = res.value.contacts
+                }
+                is ApiResult.Err -> Unit
+            }
+        }
+    }
+
+    fun clearContactSuggestions() {
+        contactsQueryToken += 1
+        contactSuggestions = emptyList()
+    }
+
+    private var contactsQueryToken = 0
+
+    fun selectAccountAsync(id: String) {
+        if (id == account?.id) return
+        val selected = accounts.firstOrNull { it.id == id } ?: return
+        account = selected
+        app.prefs.saveActiveAccountId(id)
+        folders = emptyList()
+        selectedFolderId = null
+        messages = emptyList()
+        messagesTotal = 0
+        selectedMessage = null
+        thread = emptyList()
+        clearSearch()
+        clearSelection()
+        error = null
+        scope.launch { loadFolders() }
+    }
+
+    fun startAddAccount() {
+        error = null
+        addingAccount = true
+        showSettings = false
+    }
+
+    fun cancelAddAccount() {
+        error = null
+        addingAccount = false
+    }
+
+    fun saveSettingsFromScreen() {
+        settingsNotice = null
     }
 
     fun closeSettings() {
@@ -488,7 +616,8 @@ class MailXController(private val app: MailXApplication) {
 
     fun openCompose() {
         error = null
-        composer = ComposeDraft()
+        val sig = signature
+        composer = ComposeDraft(text = if (sig.isNotEmpty()) "\n\n$sig" else "")
     }
 
     fun closeComposer() {
@@ -527,12 +656,13 @@ class MailXController(private val app: MailXApplication) {
         } else {
             if (detail.subject.trim().startsWith("re:", ignoreCase = true)) detail.subject else "Re: ${detail.subject}"
         }
+        val sig = signature
         composer = ComposeDraft(
             title = if (mode == "forward") "Forward" else if (mode == "replyAll") "Reply all" else "Reply",
             to = if (mode == "forward") "" else fromLabel,
             cc = ccList,
             subject = subject,
-            text = body,
+            text = if (sig.isNotEmpty()) "$sig\n$body" else body,
             inReplyTo = if (mode == "forward") null else detail.messageId,
             draftMessageId = null,
         )
@@ -561,6 +691,18 @@ class MailXController(private val app: MailXApplication) {
      */
     fun dismissComposerAsync(original: ComposeDraft, current: ComposeDraft) {
         if (sending || savingDraft) return
+        val sig = signature
+        if (
+            original.draftMessageId == null &&
+            current.to.isBlank() &&
+            current.cc.isBlank() &&
+            current.subject.isBlank() &&
+            (current.text.trim().isEmpty() || current.text.trim() == sig)
+        ) {
+            error = null
+            composer = null
+            return
+        }
         val shouldSave = MailRules.shouldSaveDraftOnClose(
             existingDraft = original.draftMessageId != null,
             originalTo = original.to,
@@ -665,6 +807,7 @@ class MailXController(private val app: MailXApplication) {
                 is ApiResult.Ok -> {
                     me = res.value
                     boot = Boot.SignedIn
+                    loadUserSettings(savedOrigin, savedToken)
                     loadAccounts()
                 }
                 is ApiResult.Err -> {
@@ -693,6 +836,7 @@ class MailXController(private val app: MailXApplication) {
                     app.prefs.saveEmail(email)
                     app.tokens.saveToken(issued)
                     me = MeData(data.user, data.session)
+                    loadUserSettings(origin, issued)
                     loadAccounts()
                     boot = Boot.SignedIn
                 }
@@ -718,7 +862,13 @@ class MailXController(private val app: MailXApplication) {
         app.pushStatus = "Signed out"
         clearSelection()
         me = null
+        accounts = emptyList()
         account = null
+        addingAccount = false
+        userSettings = null
+        settingsNotice = null
+        contactSuggestions = emptyList()
+        app.prefs.saveActiveAccountId(null)
         folders = emptyList()
         selectedFolderId = null
         messages = emptyList()
@@ -737,8 +887,13 @@ class MailXController(private val app: MailXApplication) {
         val t = token() ?: return
         when (val res = app.api.accounts(o, t)) {
             is ApiResult.Ok -> {
-                account = res.value.accounts.firstOrNull()
-                if (account == null) {
+                val list = res.value.accounts
+                accounts = list
+                val saved = app.prefs.activeAccountId()
+                val next = list.firstOrNull { it.id == saved } ?: list.firstOrNull()
+                account = next
+                if (next != null) app.prefs.saveActiveAccountId(next.id)
+                if (next == null) {
                     folders = emptyList()
                     selectedFolderId = null
                     messages = emptyList()
@@ -764,7 +919,19 @@ class MailXController(private val app: MailXApplication) {
         }
         when (val res = app.api.connectAccount(o, t, email, password)) {
             is ApiResult.Ok -> {
-                account = res.value.account
+                val added = res.value.account
+                accounts = accounts.filterNot { it.id == added.id } + added
+                account = added
+                app.prefs.saveActiveAccountId(added.id)
+                addingAccount = false
+                folders = emptyList()
+                selectedFolderId = null
+                messages = emptyList()
+                messagesTotal = 0
+                selectedMessage = null
+                thread = emptyList()
+                clearSearch()
+                clearSelection()
                 busy = false
                 loadFolders()
             }

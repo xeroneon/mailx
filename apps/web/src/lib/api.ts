@@ -196,5 +196,26 @@ export const apiTestPush = () =>
     body: '{}',
   })
 
+export type MailXSettings = {
+  signature: string
+  theme: 'system' | 'dark' | 'light'
+}
+
+export const apiSettings = () =>
+  apiRequest<{ settings: MailXSettings }>('/api/v1/settings')
+
+export const apiUpdateSettings = (input: { signature?: string; theme?: MailXSettings['theme'] }) =>
+  apiRequest<{ settings: MailXSettings }>('/api/v1/settings', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+
+export type ContactSuggestion = { name: string; email: string; count: number }
+
+export const apiContacts = (query: string, limit = 8) =>
+  apiRequest<{ contacts: ContactSuggestion[] }>(
+    `/api/v1/contacts?q=${encodeURIComponent(query)}&limit=${limit}`,
+  )
+
 export const attachmentUrl = (attachmentId: string) =>
   `/api/v1/attachments/${encodeURIComponent(attachmentId)}`

@@ -1227,6 +1227,122 @@ export function listPushEndpointsForUser(db: Db, userId: string): PushEndpoint[]
   return listPushEndpoints(db, userId)
 }
 
+export type UserSettings = {
+  userId: string
+  signature: string
+  theme: 'system' | 'dark' | 'light'
+  updatedAt: number
+}
+
+export function getUserSettings(db: Db, userId: string): UserSettings {
+  const row = db
+    .prepare('SELECT user_id, signature, theme, updated_at FROM user_settings WHERE user_id = ?')
+    .get(userId) as
+    | { user_id: string; signature: string; theme: string; updated_at: number }
+    | undefined
+  if (!row) {
+    return { userId, signature: '', theme: 'system', updatedAt: 0 }
+  }
+  const theme = row.theme === 'dark' || row.theme === 'light' ? row.theme : 'system'
+  return { userId, signature: row.signature, theme, updatedAt: row.updated_at }
+}
+
+export function upsertUserSettings(
+  db: Db,
+  userId: string,
+  input: { signature?: string; theme?: 'system' | 'dark' | 'light' },
+  nowMs: number,
+): UserSettings {
+  const current = getUserSettings(db, userId)
+  const next = {
+    signature: input.signature ?? current.signature,
+    theme: input.theme ?? current.theme,
+  }
+  db.prepare(
+    `INSERT INTO user_settings (user_id, signature, theme, updated_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       signature = excluded.signature,
+       theme = excluded.theme,
+       updated_at = excluded.updated_at`,
+  ).run(userId, next.signature, next.theme, nowMs)
+  return { userId, ...next, updatedAt: nowMs }
+}
+
+export type Contact = {
+  name: string
+  email: string
+  count: number
+}
+
+/**
+ * Derive recipient contacts from the user's own message history (never an
+ * external address book). Excludes Trash/Spam and the user's own addresses.
+ */
+export function listContactsForUser(
+  db: Db,
+  userId: string,
+  query = '',
+  limit = 8,
+): Contact[] {
+  const own = new Set(
+    listAccountsForUser(db, userId).map((account) => account.email.trim().toLowerCase()),
+  )
+  const rows = db
+    .prepare(
+      `SELECT m.from_json, m.to_json, m.cc_json
+       FROM messages m
+       JOIN accounts a ON a.id = m.account_id
+       JOIN folders f ON f.id = m.folder_id
+       WHERE a.user_id = ? AND f.role NOT IN ('trash', 'spam')
+       ORDER BY m.date_ms DESC
+       LIMIT 5000`,
+    )
+    .all(userId) as Array<{ from_json: string; to_json: string; cc_json: string }>
+  const needle = query.trim().toLowerCase()
+  const contacts = new Map<string, Contact>()
+  const add = (raw: string) => {
+    let list: unknown
+    try {
+      list = JSON.parse(raw)
+    } catch {
+      return
+    }
+    if (!Array.isArray(list)) return
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue
+      const email = String((item as { email?: unknown }).email ?? '').trim().toLowerCase()
+      const name = String((item as { name?: unknown }).name ?? '').trim()
+      if (!email || !email.includes('@') || own.has(email)) continue
+      const existing = contacts.get(email)
+      if (existing) {
+        existing.count += 1
+        if (!existing.name && name) existing.name = name
+      } else {
+        contacts.set(email, { name, email, count: 1 })
+      }
+    }
+  }
+  for (const row of rows) {
+    add(row.from_json)
+    add(row.to_json)
+    add(row.cc_json)
+  }
+  return [...contacts.values()]
+    .filter(
+      (contact) =>
+        !needle ||
+        contact.email.includes(needle) ||
+        contact.name.toLowerCase().includes(needle),
+    )
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        (a.name || a.email).localeCompare(b.name || b.email, undefined, { sensitivity: 'base' }),
+    )
+    .slice(0, Math.max(1, Math.min(limit, 25)))
+}
+
 export function listAttachmentsForMessage(db: Db, messageId: string): Attachment[] {
   const rows = db
     .prepare('SELECT * FROM attachments WHERE message_id = ? ORDER BY rowid ASC')

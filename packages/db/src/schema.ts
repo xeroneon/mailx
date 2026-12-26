@@ -152,4 +152,12 @@ export const SCHEMA_SQL: string[] = [
     ok INTEGER NOT NULL DEFAULT 1,
     UNIQUE(endpoint_id, message_id)
   )`,
+  // M5: per-user client preferences (signature, theme) and contacts are
+  // derived from message history on demand (no extra contacts table).
+  `CREATE TABLE IF NOT EXISTS user_settings (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    signature TEXT NOT NULL DEFAULT '',
+    theme TEXT NOT NULL DEFAULT 'system',
+    updated_at INTEGER NOT NULL
+  )`,
 ]

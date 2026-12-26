@@ -40,4 +40,28 @@ class ApiModelsTest {
         val encoded = ApiJson.encodeToString(ReadRequest.serializer(), ReadRequest())
         assertTrue(encoded, encoded.contains("\"read\":true"))
     }
+
+    @Test
+    fun settingsAndContactsDecodeAndUpdateEncodesOnlyProvidedFields() {
+        val settings = ApiJson.decodeFromString(
+            UserSettingsData.serializer(),
+            """{"settings":{"signature":"— Sent from MailX","theme":"light"}}""",
+        )
+        assertEquals("— Sent from MailX", settings.settings.signature)
+        assertEquals("light", settings.settings.theme)
+
+        val encoded = ApiJson.encodeToString(
+            UpdateSettingsRequest.serializer(),
+            UpdateSettingsRequest(theme = "dark"),
+        )
+        assertTrue(encoded, encoded.contains("\"theme\":\"dark\""))
+        assertTrue(encoded, !encoded.contains("signature"))
+
+        val contacts = ApiJson.decodeFromString(
+            ContactsData.serializer(),
+            """{"contacts":[{"name":"Alice","email":"alice@example.com","count":3}]}""",
+        )
+        assertEquals("alice@example.com", contacts.contacts.single().email)
+        assertEquals(3, contacts.contacts.single().count)
+    }
 }

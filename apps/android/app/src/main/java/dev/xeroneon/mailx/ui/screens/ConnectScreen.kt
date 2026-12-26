@@ -95,7 +95,7 @@ fun ConnectScreen(controller: MailXController) {
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "Connect Zoho Mail",
+                if (controller.accounts.isNotEmpty()) "Add Zoho account" else "Connect Zoho Mail",
                 color = colors.text,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
@@ -190,9 +190,14 @@ fun ConnectScreen(controller: MailXController) {
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(2.dp))
-            TextButton(onClick = { controller.signOutAsync() }, enabled = !controller.busy) {
+            TextButton(
+                onClick = {
+                    if (controller.accounts.isNotEmpty()) controller.cancelAddAccount() else controller.signOutAsync()
+                },
+                enabled = !controller.busy,
+            ) {
                 Text(
-                    if (controller.busy) "Signing out…" else "Sign out",
+                    if (controller.accounts.isNotEmpty()) "Cancel" else if (controller.busy) "Signing out…" else "Sign out",
                     color = colors.textMuted,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,

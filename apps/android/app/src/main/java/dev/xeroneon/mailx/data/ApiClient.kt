@@ -226,6 +226,36 @@ class ApiClient(
             executeData(postJson(origin, "/api/v1/push/test", token, "{}"), TestPushResult.serializer())
         }
 
+    suspend fun settings(origin: String, token: String): ApiResult<UserSettingsData> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/settings", token), UserSettingsData.serializer())
+        }
+
+    suspend fun updateSettings(
+        origin: String,
+        token: String,
+        request: UpdateSettingsRequest,
+    ): ApiResult<UserSettingsData> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(UpdateSettingsRequest.serializer(), request)
+        executeData(
+            methodJson("PUT", origin, "/api/v1/settings", token, body),
+            UserSettingsData.serializer(),
+        )
+    }
+
+    suspend fun contacts(
+        origin: String,
+        token: String,
+        query: String,
+        limit: Int = 6,
+    ): ApiResult<ContactsData> = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+        executeData(
+            get(origin, "/api/v1/contacts?q=$encoded&limit=$limit", token),
+            ContactsData.serializer(),
+        )
+    }
+
     suspend fun deleteMessage(origin: String, token: String, id: String): ApiResult<DeleteResult> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()

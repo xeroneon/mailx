@@ -1312,6 +1312,228 @@ textarea {
   margin-left: auto;
 }
 
+/* ── M5: PWA/offline, mobile menu, settings, contacts, shortcuts ─────────── */
+
+.mx-offline-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 90;
+  padding: 7px 14px;
+  background: var(--mx-warning, #fbbf24);
+  color: #1a1505;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.mx-account-select {
+  margin: 8px 14px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--mx-border-strong);
+  background: var(--mx-input-bg);
+  color: var(--mx-text);
+  font-size: 12.5px;
+  max-width: calc(100% - 28px);
+}
+
+.mx-add-account-btn {
+  margin: 6px 14px 0;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--mx-accent-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.mx-add-account-btn:hover {
+  text-decoration: underline;
+}
+
+.mx-keys-hint {
+  margin: 6px 0 8px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--mx-text-subtle);
+}
+
+.mx-msg.is-cursor {
+  box-shadow: inset 0 0 0 1px var(--mx-border-focus);
+}
+
+.mx-settings-card {
+  width: min(520px, 100%);
+  max-height: min(88dvh, 720px);
+  overflow: auto;
+  border: 1px solid var(--mx-border-strong);
+  border-radius: 16px;
+  background: var(--mx-surface);
+  box-shadow: var(--mx-shadow-lg);
+}
+
+.mx-settings-form {
+  padding: 16px 18px 18px;
+}
+
+.mx-signature-input {
+  min-height: 96px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.mx-field-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--mx-text-subtle);
+}
+
+.mx-contact-wrap {
+  position: relative;
+}
+
+.mx-contact-suggestions {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--mx-border-strong);
+  border-radius: 12px;
+  background: var(--mx-surface);
+  box-shadow: var(--mx-shadow-md);
+  padding: 4px;
+}
+
+.mx-contact-suggestion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mx-text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mx-contact-suggestion:hover,
+.mx-contact-suggestion:focus-visible {
+  background: var(--mx-surface-hover);
+}
+
+.mx-contact-suggestion small {
+  color: var(--mx-text-subtle);
+  font-size: 11px;
+}
+
+.mx-mobilebar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mx-mobile-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--mx-border-strong);
+  border-radius: 10px;
+  background: var(--mx-surface);
+  color: var(--mx-text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mx-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 920px) {
+  .mx-mail .mx-sidebar.is-open {
+    display: flex;
+    position: fixed;
+    z-index: 70;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(86vw, 320px);
+    box-shadow: var(--mx-shadow-lg);
+  }
+
+  .mx-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    border: 0;
+    background: var(--mx-overlay);
+    backdrop-filter: blur(2px);
+  }
+
+  .mx-mail .mx-sidebar .mx-brand {
+    padding-top: max(14px, env(safe-area-inset-top));
+  }
+
+  .mx-account,
+  .mx-sidebar-footer .mx-btn,
+  .mx-folder,
+  .mx-account-select,
+  .mx-compose-btn,
+  .mx-add-account-btn {
+    min-height: 40px;
+  }
+
+  .mx-mail .mx-reader-doc {
+    padding-bottom: max(40px, env(safe-area-inset-bottom));
+  }
+
+  .mx-listhead {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .mx-reader-actions .mx-btn,
+  .mx-composer-actions .mx-btn {
+    min-height: 40px;
+  }
+
+  .mx-msg {
+    min-height: 64px;
+  }
+
+  .mx-sidebar-footer .mx-keys-hint {
+    display: none;
+  }
+}
+
+/* Light-theme fixes for surfaces that hard-coded a dark shade. */
+:root:not([data-theme='dark']) .mx-msg.is-checked {
+  background-color: var(--mx-surface-active);
+  box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.55);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .mx-msg.is-checked {
+    background-color: var(--mx-surface-active);
+    box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.55);
+  }
+}
+
 .mx-bulkbar {
   display: flex;
   align-items: center;
@@ -1345,8 +1567,8 @@ textarea {
 }
 
 .mx-msg.is-checked {
-  box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.65);
-  background-color: #1f2638;
+  box-shadow: inset 0 0 0 1px var(--mx-border-focus);
+  background-color: var(--mx-surface-active);
 }
 
 .mx-msg.is-checked .mx-select-dot {

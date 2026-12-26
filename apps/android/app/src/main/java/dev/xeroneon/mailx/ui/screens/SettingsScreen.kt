@@ -66,6 +66,14 @@ fun SettingsScreen(controller: MailXController) {
     val quietValid = timePattern.matches(quietStart) && timePattern.matches(quietEnd)
     val quietChanged = settings != null &&
         (quietStart != settings.quietStart || quietEnd != settings.quietEnd)
+    var signature by remember { mutableStateOf("") }
+    var themeChoice by remember { mutableStateOf(controller.themePreference) }
+    LaunchedEffect(controller.userSettings) {
+        controller.userSettings?.let {
+            signature = it.signature
+            themeChoice = it.theme
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -131,22 +139,128 @@ fun SettingsScreen(controller: MailXController) {
 
             SettingsCard(title = "Account") {
                 val account = controller.account
-                Text(
-                    account?.displayName?.ifBlank { account.email } ?: controller.me?.user?.email ?: "Signed in",
-                    color = colors.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (account != null) {
+                if (controller.accounts.size > 1) {
+                    controller.accounts.forEach { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    item.displayName.ifBlank { item.email },
+                                    color = colors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(item.email, color = colors.textMuted, fontSize = 11.5.sp)
+                            }
+                            if (item.id == account?.id) {
+                                Text("Active", color = colors.accentStrong, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            } else {
+                                SettingsPill(label = "Use", onClick = { controller.selectAccountAsync(item.id) })
+                            }
+                        }
+                    }
+                } else if (account != null) {
+                    Text(
+                        account.displayName.ifBlank { account.email },
+                        color = colors.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     Text(account.email, color = colors.textMuted, fontSize = 12.5.sp)
+                } else {
+                    Text(
+                        controller.me?.user?.email ?: "Signed in",
+                        color = colors.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
                 Text("Server · ${controller.origin}", color = colors.textSubtle, fontSize = 11.5.sp)
                 Spacer(Modifier.height(4.dp))
-                SettingsPill(
-                    label = if (controller.busy) "Signing out…" else "Sign out",
-                    enabled = !controller.busy,
-                    onClick = { controller.signOutAsync() },
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPill(
+                        label = "Add Zoho account",
+                        onClick = { controller.startAddAccount() },
+                    )
+                    SettingsPill(
+                        label = if (controller.busy) "Signing out…" else "Sign out",
+                        enabled = !controller.busy,
+                        onClick = { controller.signOutAsync() },
+                    )
+                }
+            }
+
+            SettingsCard(title = "Appearance & signature") {
+                Text(
+                    "THEME",
+                    color = colors.textSubtle,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
+                        SettingsPill(
+                            label = label,
+                            primary = themeChoice == value,
+                            enabled = !controller.settingsLoading,
+                            onClick = { themeChoice = value },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "EMAIL SIGNATURE",
+                    color = colors.textSubtle,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                )
+                Text(
+                    "Added to the top of new messages, replies and forwards.",
+                    color = colors.textSubtle,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                BasicTextField(
+                    value = signature,
+                    onValueChange = { if (it.length <= 10_000) signature = it },
+                    enabled = !controller.settingsLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceRaised)
+                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    textStyle = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 19.sp),
+                    cursorBrush = SolidColor(colors.accentStrong),
+                    decorationBox = { inner ->
+                        Box {
+                            if (signature.isEmpty()) {
+                                Text(
+                                    "— Sent from MailX",
+                                    color = colors.textSubtle.copy(alpha = 0.6f),
+                                    fontSize = 13.sp,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                SettingsPill(
+                    label = if (controller.settingsLoading) "Saving…" else "Save appearance & signature",
+                    primary = true,
+                    enabled = !controller.settingsLoading,
+                    onClick = { controller.saveUserSettingsAsync(signature, themeChoice) },
+                )
+                controller.settingsNotice?.let { notice ->
+                    Text(notice, color = colors.accentStrong, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
             }
 
             SettingsCard(title = "Notifications") {

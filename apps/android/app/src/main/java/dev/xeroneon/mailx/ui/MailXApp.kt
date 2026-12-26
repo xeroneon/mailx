@@ -31,7 +31,9 @@ import dev.xeroneon.mailx.ui.theme.MailXTheme
 @Composable
 fun MailXApp(app: MailXApplication) {
     val controller = remember { MailXController(app) }
-    MailXTheme {
+    val theme = controller.userSettings?.theme?.takeIf { it == "dark" || it == "light" }
+        ?: controller.themePreference
+    MailXTheme(theme = theme) {
         val colors = LocalMx.current
         val context = LocalContext.current
         LaunchedEffect(Unit) { controller.start() }
@@ -66,6 +68,7 @@ fun MailXApp(app: MailXApplication) {
                 Boot.SignedIn -> {
                     val draft = controller.composer
                     when {
+                        controller.addingAccount -> ConnectScreen(controller)
                         controller.showSettings -> SettingsScreen(controller)
                         draft != null -> ComposeScreen(controller, draft)
                         controller.account == null -> ConnectScreen(controller)

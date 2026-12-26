@@ -39,6 +39,7 @@ import type { MailGateway } from './mail/types.ts'
 import { PushNotifier } from './mail/push.ts'
 import { registerMailRoutes } from './routes/mail.ts'
 import { registerPushRoutes } from './routes/push.ts'
+import { registerSettingsRoutes } from './routes/settings.ts'
 
 export type AppOptions = {
   config: ApiConfig
@@ -245,6 +246,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       log: (fields, message) => app.log.info(fields, message),
     })
   registerPushRoutes(app, { db, config, now, authDeps: deps, notifier })
+
+  // ── User settings + contacts derived from history (M5) ─────────────────────
+  registerSettingsRoutes(app, { db, now, authDeps: deps })
 
   app.setNotFoundHandler((_req, reply) =>
     fail(reply, 404, ERROR_CODES.notFound, 'Not found.'),

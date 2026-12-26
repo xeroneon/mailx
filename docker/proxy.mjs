@@ -20,7 +20,12 @@ function forward(clientReq, clientRes, target) {
       headers,
     },
     (proxyRes) => {
-      clientRes.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers)
+      const headers = { ...proxyRes.headers }
+      const pathname = (clientReq.url ?? '').split('?')[0]
+      if (pathname === '/manifest.webmanifest') {
+        headers['content-type'] = 'application/manifest+json; charset=utf-8'
+      }
+      clientRes.writeHead(proxyRes.statusCode ?? 502, headers)
       proxyRes.pipe(clientRes)
     },
   )

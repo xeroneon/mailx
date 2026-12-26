@@ -31,9 +31,25 @@ class AppPrefs(context: Context) {
         }.apply()
     }
 
+    fun activeAccountId(): String? = prefs.getString(KEY_ACTIVE_ACCOUNT, null)?.takeIf { it.isNotBlank() }
+
+    fun saveActiveAccountId(accountId: String?) {
+        prefs.edit().apply {
+            if (accountId.isNullOrBlank()) remove(KEY_ACTIVE_ACCOUNT) else putString(KEY_ACTIVE_ACCOUNT, accountId)
+        }.apply()
+    }
+
+    fun theme(): String = prefs.getString(KEY_THEME, null)?.takeIf { it.isNotBlank() } ?: "system"
+
+    fun saveTheme(theme: String) {
+        prefs.edit().putString(KEY_THEME, theme).apply()
+    }
+
     private companion object {
         const val KEY_ORIGIN = "server_origin"
         const val KEY_EMAIL = "account_email"
         const val KEY_PUSH_ENDPOINT = "push_endpoint"
+        const val KEY_ACTIVE_ACCOUNT = "active_account_id"
+        const val KEY_THEME = "theme"
     }
 }

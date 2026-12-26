@@ -293,3 +293,29 @@ data class TestPushResult(
     val sent: Int = 0,
     val failed: Int = 0,
 )
+
+// ── M5: settings + contacts ────────────────────────────────────────────────
+@Serializable
+data class UserSettingsDto(
+    val signature: String = "",
+    val theme: String = "system",
+)
+
+@Serializable
+data class UserSettingsData(val settings: UserSettingsDto = UserSettingsDto())
+
+@Serializable
+data class UpdateSettingsRequest(
+    val signature: String? = null,
+    val theme: String? = null,
+)
+
+@Serializable
+data class ContactDto(
+    val name: String = "",
+    val email: String = "",
+    val count: Int = 0,
+)
+
+@Serializable
+data class ContactsData(val contacts: List<ContactDto> = emptyList())

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { QueryClient } from '@tanstack/react-query'
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import tokensCss from '@mailx/ui/tokens.css?url'
 import type * as React from 'react'
 import appCss from '~/styles/app.css?url'
@@ -23,12 +24,27 @@ export const Route = createRootRouteWithContext<{
       { rel: 'stylesheet', href: tokensCss },
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+      { rel: 'manifest', href: '/manifest.webmanifest' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
     ],
   }),
   component: RootComponent,
 })
 
 function RootComponent() {
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('mx-theme')
+      if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved
+    } catch {
+      // Storage disabled — keep the OS theme.
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {
+        // PWA offline shell is optional; the app works online without it.
+      })
+    }
+  }, [])
   return (
     <RootDocument>
       <Outlet />

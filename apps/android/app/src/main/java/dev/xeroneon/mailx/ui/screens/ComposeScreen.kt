@@ -58,6 +58,7 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
     var cc by remember(initial) { mutableStateOf(initial.cc) }
     var subject by remember(initial) { mutableStateOf(initial.subject) }
     var text by remember(initial) { mutableStateOf(initial.text) }
+    var contactTarget by remember { mutableStateOf("to") }
 
     val currentDraft = {
         ComposeDraft(
@@ -166,20 +167,40 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                     ComposeLine(
                         label = "To",
                         value = to,
-                        onValueChange = { to = it },
+                        onValueChange = {
+                            to = it
+                            contactTarget = "to"
+                            controller.searchContactsAsync(it.split(',').last().trim())
+                        },
                         placeholder = "name@example.com",
                         enabled = !controller.sending,
                         keyboardType = KeyboardType.Email,
                     )
+                    if (contactTarget == "to" && controller.contactSuggestions.isNotEmpty()) {
+                        ContactSuggestions(controller) { contact ->
+                            to = replaceLastRecipient(to, contact)
+                            controller.clearContactSuggestions()
+                        }
+                    }
                     HorizontalDivider(color = colors.border, modifier = Modifier.padding(start = 62.dp))
                     ComposeLine(
                         label = "Cc",
                         value = cc,
-                        onValueChange = { cc = it },
+                        onValueChange = {
+                            cc = it
+                            contactTarget = "cc"
+                            controller.searchContactsAsync(it.split(',').last().trim())
+                        },
                         placeholder = "Optional",
                         enabled = !controller.sending,
                         keyboardType = KeyboardType.Email,
                     )
+                    if (contactTarget == "cc" && controller.contactSuggestions.isNotEmpty()) {
+                        ContactSuggestions(controller) { contact ->
+                            cc = replaceLastRecipient(cc, contact)
+                            controller.clearContactSuggestions()
+                        }
+                    }
                     HorizontalDivider(color = colors.border, modifier = Modifier.padding(start = 62.dp))
                     ComposeLine(
                         label = "Subject",
@@ -257,6 +278,51 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
             }
         }
     }
+}
+
+@Composable
+private fun ContactSuggestions(
+    controller: MailXController,
+    onPick: (dev.xeroneon.mailx.data.ContactDto) -> Unit,
+) {
+    val colors = LocalMx.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.border, RoundedCornerShape(12.dp)),
+    ) {
+        controller.contactSuggestions.forEachIndexed { index, contact ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPick(contact) }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    contact.name.ifBlank { contact.email },
+                    color = colors.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (contact.name.isNotBlank()) {
+                    Text(contact.email, color = colors.textSubtle, fontSize = 11.5.sp)
+                }
+            }
+            if (index < controller.contactSuggestions.lastIndex) {
+                HorizontalDivider(color = colors.border)
+            }
+        }
+    }
+}
+
+private fun replaceLastRecipient(current: String, contact: dev.xeroneon.mailx.data.ContactDto): String {
+    val parts = current.split(',').toMutableList()
+    val value = if (contact.name.isNotBlank()) "${contact.name} <${contact.email}>" else contact.email
+    if (parts.isEmpty()) parts.add(value) else parts[parts.size - 1] = value
+    return parts.joinToString(", ")
 }
 
 @Composable

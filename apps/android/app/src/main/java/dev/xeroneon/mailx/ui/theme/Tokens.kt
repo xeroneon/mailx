@@ -77,8 +77,13 @@ val MxLight = MxColors(
 val LocalMx = staticCompositionLocalOf { MxDark }
 
 @Composable
-fun MailXTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) MxDark else MxLight
+fun MailXTheme(theme: String = "system", content: @Composable () -> Unit) {
+    val dark = when (theme) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val colors = if (dark) MxDark else MxLight
     val scheme = if (colors.dark) {
         darkColorScheme(
             primary = colors.accent,
