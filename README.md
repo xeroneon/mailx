@@ -11,11 +11,11 @@ Connect your Zoho Mail account with an app-specific password, and MailX syncs
 every folder (INBOX, Notification, Newsletter, Spam, Archive, Snoozed, Sent,
 Drafts, Templates, Trash) over IMAP with `BODY.PEEK`. Web + Android share the
 same API: folder sidebar with counts, message list, and a reader with
-sanitized HTML and attachment downloads. **New in M2:** compose, reply /
+sanitized HTML and attachment downloads. **M2 (complete):** compose, reply /
 reply-all / forward over Zoho SMTP, sent copies in Sent, replied messages
-threaded with `In-Reply-To`/`References`, and a conversation view. Saved
-drafts and search/organization are next (M3). Signed APK:
-[`mailx-native-v1.1.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
+threaded with `In-Reply-To`/`References`, a conversation view, and drafts
+saved/replaced/deleted in Zoho Drafts. Search and organization are M3. Signed APK:
+[`mailx-native-v1.1.1.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
 
 ## What's here
@@ -33,7 +33,7 @@ drafts and search/organization are next (M3). Signed APK:
   revocable device bearer token in EncryptedSharedPreferences, connect Zoho
   screen, folder selector, message list + reader, compose and reply/reply-all/
   forward with the conversation view. Signed releases go to
-  Forgejo `xeroneon/mailx-releases`; v1.1.0 is the latest release there.
+  Forgejo `xeroneon/mailx-releases`; v1.1.1 is the latest release there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,

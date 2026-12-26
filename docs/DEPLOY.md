@@ -51,8 +51,11 @@
   the parent's `References` from SQLite and add `In-Reply-To`/`References`.
   `GET /api/v1/messages/:id/thread` groups the conversation across folders
   (prefers INBOX over duplicate copies by Message-ID, hides foreign Trash/Spam).
-  Web + Android both expose Compose, Reply, Reply all, Forward. IMAP-saved
-  drafts are the remaining M2 sub-item.
+  Web + Android both expose Compose, Reply, Reply all, Forward, Edit draft,
+  Save/Update draft and Delete draft. Drafts are IMAP `APPEND`ed to Zoho
+  Drafts with `\Draft \Seen`; updates delete the previous draft UID found by
+  Message-ID and append the new raw message with the same Message-ID; sending
+  an edited draft removes the draft (`draftMessageId` on send).
 
 ## Deploy / upgrade
 
