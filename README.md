@@ -6,9 +6,9 @@ A self-hosted mail client for your **Zoho Mail** mailbox: a fast web app and a
 native Android app, backed by a MailX server that syncs Zoho over IMAP/SMTP
 into a local indexed store. No Big Tech mail UI, no Google push.
 
-**Status: M6 complete — server 2.0.0, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
+**Status: M7 complete — server 2.1.0, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
 Signed APK:
-[`mailx-native-v1.3.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
+[`mailx-native-v1.4.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
 
 ## Features
@@ -23,13 +23,16 @@ Signed APK:
 - **Search:** local SQLite FTS5 with operators `from:`, `subject:`,
   `in:`/`folder:`, `is:unread`, `has:attachment` — never live IMAP SEARCH.
 - **Compose:** reply / reply-all / forward with `In-Reply-To`/`References`,
-  signatures, reusable templates, contacts autocomplete derived privately from
-  your own message history (excludes Trash/Spam and your own addresses).
+  signatures, reusable templates (create/edit/delete), **outgoing attachments**
+  (up to 5 files / 20 MB, 10 MB each), contacts autocomplete derived privately
+  from your own message history (excludes Trash/Spam and your own addresses).
 - **Notifications:** UnifiedPush over a self-hosted ntfy server (no Google) for
   new INBOX mail, with quiet hours evaluated server-side, tap-to-open, and an
   in-app push diagnostics/settings screen. Web and Android can send test pushes.
 - **Multiple accounts:** connect more than one Zoho mailbox to one MailX login
   and switch the active account.
+- **Lists:** cursor pagination ("Load more messages") in folder views and
+  search on web and Android.
 - **Settings:** per-user signature, theme (system/dark/light), notifications,
   API tokens, templates, and export/import of settings + templates as JSON
   (never includes passwords, sessions or token hashes).
@@ -86,7 +89,7 @@ be revoked individually.
   forward with the conversation view and a card-based full-screen reader;
   system Back returns from message/drawer/composer; closing the composer
   auto-saves drafts. Signed releases go to
-  Forgejo `xeroneon/mailx-releases`; v1.3.0 is the latest release there.
+  Forgejo `xeroneon/mailx-releases`; v1.4.0 is the latest release there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,

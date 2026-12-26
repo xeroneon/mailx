@@ -204,6 +204,35 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
 `docker rm -f mailx` and re-run with the same image (`docker inspect -f
 '{{.Config.Image}}' mailx` before removing).
 
+## M7 implementation notes (live 2026-12-26)
+- Outgoing attachments: raw `POST /api/v1/uploads?filename=&type=` body
+  `application/octet-stream` (10 MB/file, max 5, total 20 MB per message),
+  staged via `POST /uploads` (app-level content-type parser, route `bodyLimit`
+  10 MB+1 KB), stored in `uploads` table and `<dataDir>/uploads/<id>.bin`.
+  `/messages/send` and `/drafts` accept `attachments: [{uploadId}]`; uploads
+  are owner-scoped, discarded after successful send, and opportunistically
+  pruned after 24h (draft saves keep uploads so the draft can be re-saved).
+  Draft updates without an `attachments` field preserve attachments from the
+  cached local Drafts row. `buildRawMessage` passes nodemailer attachments.
+- Pagination: opaque cursor `dateMs:uid` parsed/serialized by
+  `parseMessageCursor`/`messageCursorOf`; folder list and search return
+  `nextCursor`; folder list keeps legacy `before=<ms>`; search computes real
+  `total` via `countSearchMessagesForUser` and filters cursor on `m.date_ms`/
+  `m.uid`. Web accumulates extra pages in `folderExtra`/`searchExtra` with a
+  "Load more messages" button; Android accumulates into `messages`/
+  `searchResults` with `loadMoreAsync` and updates `*NextCursor`.
+- M7 UI: template Edit/Use/Delete + Update/Cancel in web Settings and Android
+  Settings; Android Data → Import JSON uses OpenDocument and
+  `ApiJson.decodeFromString(ImportDataRequest.serializer(), text)` then
+  `POST /import` (settings + templates only); composer attachment chips in web
+  and native file picker (OpenDocument → raw upload) on Android.
+- Live verification M7: upload 380-byte text file → send to self through Zoho
+  SMTP with savedToSent → IMAP re-read detail shows attachment 380 bytes →
+  download byte-identical; reuse of consumed upload rejected 400; folder
+  cursor paging and web Load more (50 → 100 rows) verified; template edit via
+  UI updated; browser synthetic File attachment chip appeared + removed.
+  Android v1.4.0 built from M7 commit; JVM tests 17/17.
+
 ## First-run / clean-slate bootstrap (if ever rebuilding)
 
 1. Start the container with a fresh `/data` and `MAILX_ALLOW_SIGNUP=true`.
