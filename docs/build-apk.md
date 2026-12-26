@@ -5,14 +5,20 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.0.0 released (`android-v1.0.0`, release id 154) — M1 native client.**
-Signed APK `mailx-native-v1.0.0.apk` (7,866,226 bytes, SHA-256
-`59414afc9c45fb8c66e3414c99adb5b921c43e86f61653044ef6d7e865b2bd9d`,
-signing cert SHA-256 `36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`)
-on `https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.0.0`
-(Obtainium source `https://git.xeroneon.dev/xeroneon/mailx-releases`).
-Built from commit `b4a9f1d` in a clean detached worktree; 10/10 JVM tests pass;
-v2 signature verified; anonymous download SHA matches. Keystore at
+**Status: v1.0.1 latest (`android-v1.0.1`, release id 157) — fixes Android device-token login.**
+`mailx-native-v1.0.1.apk` (7,866,230 bytes, SHA-256
+`93410073f24c19c9934ad3de11d7e88da6dde3af6c3582bfeb172fbe6f93dad0`,
+versionCode 10001, 13/13 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.0.1`.
+Root cause: kotlinx.serialization omits default-valued fields, so
+`LoginRequest.client = "device"` was never sent; server created a browser
+session (no token). Fixed with `encodeDefaults = true`, required `client`
+field, and `ApiModelsTest`. Same signing cert SHA-256
+`36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`.
+Superseded v1.0.0 (`android-v1.0.0`, release id 154, built from `b4a9f1d`,
+7,866,226 bytes, SHA-256
+`59414afc9c45fb8c66e3414c99adb5b921c43e86f61653044ef6d7e865b2bd9d`)
+has the login bug — do not install it. Keystore at
 `~/.secrets/mailx/mailx.keystore` (PKCS12, alias `mailx`), signing env at
 `~/.secrets/xeroneon-mailx-android-signing.env` — back these up; all future
 releases must be signed with the same keystore.

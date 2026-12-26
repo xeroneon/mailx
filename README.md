@@ -31,7 +31,7 @@ Compose/reply, search and push notifications are M2–M4 in
   minSdk 26, compile/target 36): sign-in with masked password + eye toggle,
   revocable device bearer token in EncryptedSharedPreferences, connect Zoho
   screen, folder selector, message list + reader. Signed releases go to
-  Forgejo `xeroneon/mailx-releases`; v1.0.0 is published there.
+  Forgejo `xeroneon/mailx-releases`; v1.0.1 is the latest release there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,
