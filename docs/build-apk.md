@@ -5,15 +5,14 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.1.8 latest (`android-v1.1.8`, release id 179) — push registration fix + Settings screen.**
-`mailx-native-v1.1.8.apk` (8,227,270 bytes, SHA-256
-`cdea567fb6f91cb5b6453167909cb942bb86c2569269161c13478d115f8d6eee`,
-versionCode 10108, 14/14 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.8`
-— registers UnifiedPush with an Activity context (fixes 0 linked devices) and
-adds the native Settings screen (account, push status/distributor/endpoint,
-Reconnect, Choose distributor, Send test, quiet hours, sign out).
-v1.1.7 (id 178) M3-complete/M4 with test-tap fix; v1.1.6 (id 175) first
+**Status: v1.2.0 latest (`android-v1.2.0`, release id 182) — M5 polish complete.**
+`mailx-native-v1.2.0.apk` (8,243,654 bytes, SHA-256
+`3dfdc15813b4d7a91092a9ec732234946c8cbbef83037dee29ca9e264a3580d4`,
+versionCode 10200, 15/15 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.2.0`
+— appearance/theme + signature settings, contacts autocomplete, multiple
+Zoho accounts (switch/add), Settings screen expansion.
+v1.1.8 (id 179) push registration fix + Settings screen; v1.1.7 (id 178)
 M3-complete/M4 build; v1.1.5 (id 174) star/read/archive/trash actions; v1.1.4 (id 170) Orb-style
 list + search; v1.1.3 (167) design refresh; v1.1.2 (165) reader redesign +
 Back/autosave; v1.1.1 (162) Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed

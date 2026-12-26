@@ -1,6 +1,6 @@
 /* MailX PWA service worker — caches the offline shell and static assets only.
  * Mail content and /api responses are never cached (private, always fresh). */
-const CACHE_NAME = 'mailx-shell-v1'
+const CACHE_NAME = 'mailx-shell-v2'
 const PRECACHE = [
   '/offline.html',
   '/manifest.webmanifest',
@@ -37,10 +37,11 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api/')) return
 
-  // Navigations: network first, offline fallback. Never cache authenticated HTML.
+  // Navigations: network first (skip HTTP cache so a dead connection is
+  // detected), offline fallback. Never cache authenticated HTML.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(async () => {
+      fetch(request, { cache: 'no-store' }).catch(async () => {
         const cache = await caches.open(CACHE_NAME)
         const offline = await cache.match('/offline.html')
         return offline ?? new Response('MailX is offline.', { status: 503 })

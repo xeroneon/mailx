@@ -145,6 +145,31 @@
   callbacks update `MailXApplication.pushStatus`; `pushRefreshTick` triggers
   settings refresh when a device links. Requires Activity context for
   `pickDistributor` too.
+- **M5 polish (live 2026-12-26):** server `user_settings` table +
+  `GET/PUT /api/v1/settings` (`signature`, `theme` system/dark/light) and
+  `GET /api/v1/contacts?q=&limit=` derived from message history
+  (`listContactsForUser`, excludes Trash/Spam and own addresses, ranks by
+  frequency; max 5000 recent messages). Web Settings modal saves signature +
+  theme (`applyThemePreference` sets `data-theme` and localStorage; tokens.css
+  has explicit light/dark overrides alongside prefers-color-scheme). Signature
+  is prepended to new/reply/forward composer body; closing a signature-only
+  new composer does not create a draft (web and Android guards). Contacts
+  autocomplete in To/Cc (web dropdown, Android inline rows, 180ms debounce /
+  stale token guard). Keyboard shortcuts j/k move cursor, Enter open, c
+  compose, r reply, e archive, / search, Esc back (ignored in inputs; listener
+  target guarded with `target instanceof HTMLElement` so synthetic/body events
+  don't throw). Multiple accounts: web sidebar dropdown + Add Zoho account
+  modal; Android Settings lists accounts with Use switch + Add Zoho account
+  (reuses ConnectScreen in addingAccount mode; active account id persisted in
+  AppPrefs). PWA: `public/manifest.webmanifest`, icons 192/512/180 (rendered
+  from favicon.svg with rsvg-convert), `sw.js` cache `mailx-shell-v2` precaches
+  offline shell/icons/manifest and stale-while-revalidates static assets,
+  network-only no-store for navigations (never caches mail/API/HTML),
+  offline fallback `/offline.html`; manifest content-type fixed in
+  `docker/proxy.mjs` (`application/manifest+json`). Responsive ≤920px: ☰ button
+  opens sidebar drawer with backdrop, safe-area padding, 40px touch targets,
+  overflow check at 390px = no horizontal scroll. Android theme pref persisted
+  in AppPrefs and synced from server; MailXTheme(theme).
 
 ## Deploy / upgrade
 
