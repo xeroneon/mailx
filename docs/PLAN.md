@@ -6,11 +6,12 @@ Android app (Kotlin/Compose), both backed by a MailX server that talks to
 Zoho over **IMAP + SMTP** and keeps a local indexed mail store so search,
 reading and the phone are fast and not throttled by Zoho.
 
-Status: **M1 shipped** — live at `https://mail.xeroneon.dev` on Egghead
-(`192.168.1.108`) docker, native Android v1.0.0 on Forgejo
-`xeroneon/mailx-releases`. M0 (auth, schema, shells) + M1 (Zoho IMAP connect,
-sync engine, folder sidebar, message list + sanitized reader, attachment
-download, web + Android) are live.
+Status: **M2 shipped (compose + threading; IMAP drafts pending)** — live at
+`https://mail.xeroneon.dev` on Egghead (`192.168.1.108`) docker. M0 (auth,
+schema, shells), M1 (Zoho IMAP connect, sync engine, folder sidebar, message
+list + sanitized reader, attachments) and M2 (SMTP send, reply/reply-all/
+forward, In-Reply-To/References threading, conversation view, web + Android
+composer) are live. Native Android v1.1.0 on Forgejo `xeroneon/mailx-releases`.
 
 Repo: Forgejo `xeroneon/mailx` (+ public GitHub mirror `xeroneon/mailx`,
 AGPL-3.0). Android releases: Forgejo `xeroneon/mailx-releases` (Obtainium).
@@ -120,8 +121,12 @@ Zoho Mail (IMAP :993 / SMTP :587)
 
 M0 implements: `GET /health`, `POST /auth/signup`, `POST /auth/login`,
 `POST /auth/logout`, `GET /auth/me`.
-Contract already defines (M1+): accounts/folders/messages list & detail,
-send/reply, flags, move/delete, search, attachments.
+M1 adds: accounts connect/list/sync, folders, folder messages, message detail
+(BODY.PEEK), mark read, attachment download.
+M2 adds: `POST /messages/send` (`{accountId,to,cc?,subject?,text,inReplyTo?}`)
+and `GET /messages/:id/thread` (conversation across folders, dedup by
+Message-ID, hides Trash/Spam of other folders).
+Contract already defines: flags, move/delete, search (M3+).
 Envelope: `{ok:true,data}` / `{ok:false,error:{code,message,details?}}`.
 Errors never 403 an unauthorized resource — unknown/foreign → 404.
 
@@ -136,8 +141,11 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
   `mailparser` headers only, upsert `messages`, update FTS, counts.
 - Body fetch on message open (server route): `BODY.PEEK[]`, parse, sanitize
   HTML, cache `body_text`/`body_html`/attachments on the row.
-- Sending (M2): `nodemailer` via Zoho SMTP, then IMAP APPEND to `Sent`,
-  index the sent message.
+- Sending (M2): `nodemailer` via Zoho SMTP with the stored app password. Zoho
+  SMTP auto-saves the message to `Sent`, so after sending the API first looks
+  for our `Message-ID` among the latest Sent UIDs and only IMAP-appends the
+  raw copy if no auto-saved copy appears (prevents duplicates). `References`
+  inherited from the parent message in SQLite are added to replies.
 
 ### Android (M0 skeleton)
 
@@ -176,7 +184,7 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
 |---|---|---|
 | **M0 foundations** | monorepo + contract/core/db/ui; API health + auth (cookie + bearer), SQLite schema incl. mail tables + FTS; web auth shell (login/signup + logged-in placeholder); Android skeleton (login + token store); Docker stack; logo; docs; Forgejo + GitHub + T3 project | **DONE** |
 | **M1 Zoho connect + inbox** | account connect (Zoho IMAP app password, test connection), sync engine + folder mapping, sidebar folders, message list, reader with sanitized HTML + attachments, Android folders/list/reader, live deploy to mail.xeroneon.dev | **DONE** |
-| **M2 compose + threading** | compose/reply/forward (SMTP + Sent append), drafts saved over IMAP, In-Reply-To/References threading, conversation view, Android compose with share-target? | next |
+| **M2 compose + threading** | compose/reply/forward (SMTP + Sent append), drafts saved over IMAP, In-Reply-To/References threading, conversation view, Android compose/reply | **PARTIAL — SMTP send + reply/forward + threading + conversation view + web/Android composer shipped; Zoho Drafts save pending** |
 | **M3 search + organization** | FTS search UI + operators (from:, subject:, has:attachment, is:unread, folder:), flags (read/star/flag), move/delete/archive, bulk actions, attachments download, Android search/filters | |
 | **M4 notifications** | UnifiedPush (ntfy gateway) new-mail push, Android connector + channel + tap-to-open, unread badges, quiet hours | |
 | **M5 polish** | PWA/offline, contacts autocomplete from history, signatures/settings, multiple accounts, keyboard shortcuts (j/k/c/r/e), dark/light + mobile responsive pass | |

@@ -6,15 +6,16 @@ A self-hosted mail client for your **Zoho Mail** mailbox: a fast web app and a
 native Android app, backed by a MailX server that syncs Zoho over IMAP/SMTP
 into a local indexed store. No Big Tech mail UI, no Google push.
 
-**Status: M1 — live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
+**Status: M2 — live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
 Connect your Zoho Mail account with an app-specific password, and MailX syncs
 every folder (INBOX, Notification, Newsletter, Spam, Archive, Snoozed, Sent,
-Drafts, Templates, Trash) over IMAP into a local SQLite index. The web app and
-the native Android app (v1.0.0) both show folders with unread counts, the
-message list, and a reader with sanitized HTML and attachment downloads.
-Compose/reply, search and push notifications are M2–M4 in
-[docs/PLAN.md](docs/PLAN.md). Signed APK:
-[`mailx-native-v1.0.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
+Drafts, Templates, Trash) over IMAP with `BODY.PEEK`. Web + Android share the
+same API: folder sidebar with counts, message list, and a reader with
+sanitized HTML and attachment downloads. **New in M2:** compose, reply /
+reply-all / forward over Zoho SMTP, sent copies in Sent, replied messages
+threaded with `In-Reply-To`/`References`, and a conversation view. Saved
+drafts and search/organization are next (M3). Signed APK:
+[`mailx-native-v1.1.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
 
 ## What's here
@@ -30,8 +31,9 @@ Compose/reply, search and push notifications are M2–M4 in
 - **`apps/android`** — native Kotlin/Compose client (`dev.xeroneon.mailx`,
   minSdk 26, compile/target 36): sign-in with masked password + eye toggle,
   revocable device bearer token in EncryptedSharedPreferences, connect Zoho
-  screen, folder selector, message list + reader. Signed releases go to
-  Forgejo `xeroneon/mailx-releases`; v1.0.1 is the latest release there.
+  screen, folder selector, message list + reader, compose and reply/reply-all/
+  forward with the conversation view. Signed releases go to
+  Forgejo `xeroneon/mailx-releases`; v1.1.0 is the latest release there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,

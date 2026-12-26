@@ -40,9 +40,19 @@
   incremental by UID. If Zoho drops a connection ("Unexpected close") the
   gateway retries once, and a folder failure is recorded in `lastSyncError`
   while remaining folders still sync.
-- **Live mailbox snapshot at launch:** 10/10 folders synced (INBOX 181,
+- **Mailbox snapshot at launch:** 10/10 folders synced (INBOX 181,
   Notification 165, Newsletter 252, Sent 23, Drafts 0, Snoozed 0, Archive 0,
   Spam 8, Trash 605, Templates 0).
+- **M2 sending (live since 2026-12-26):** `POST /api/v1/messages/send` sends
+  via `smtp.zoho.com:587` (STARTTLS, stored app password) with `nodemailer`.
+  Zoho SMTP auto-saves the sent message to `Sent`; the route polls the latest
+  Sent UIDs for our generated `Message-ID` first and only IMAP-appends the raw
+  copy if Zoho didn't save one (so Sent never has duplicates). Replies inherit
+  the parent's `References` from SQLite and add `In-Reply-To`/`References`.
+  `GET /api/v1/messages/:id/thread` groups the conversation across folders
+  (prefers INBOX over duplicate copies by Message-ID, hides foreign Trash/Spam).
+  Web + Android both expose Compose, Reply, Reply all, Forward. IMAP-saved
+  drafts are the remaining M2 sub-item.
 
 ## Deploy / upgrade
 
