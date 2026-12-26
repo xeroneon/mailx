@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,6 +24,7 @@ import dev.xeroneon.mailx.ui.screens.AuthScreen
 import dev.xeroneon.mailx.ui.screens.ComposeScreen
 import dev.xeroneon.mailx.ui.screens.ConnectScreen
 import dev.xeroneon.mailx.ui.screens.MailScreen
+import dev.xeroneon.mailx.ui.screens.SettingsScreen
 import dev.xeroneon.mailx.ui.theme.LocalMx
 import dev.xeroneon.mailx.ui.theme.MailXTheme
 
@@ -31,14 +33,23 @@ fun MailXApp(app: MailXApplication) {
     val controller = remember { MailXController(app) }
     MailXTheme {
         val colors = LocalMx.current
+        val context = LocalContext.current
         LaunchedEffect(Unit) { controller.start() }
         LaunchedEffect(controller.boot) {
             if (controller.boot == Boot.SignedIn) {
-                MailXPushService.registerWithDistributor(app)
+                // Must be the Activity context: UnifiedPush opens the OS
+                // distributor picker via an Activity when none is saved.
+                MailXPushService.registerWithDistributor(context)
+                controller.refreshPushSettingsAsync()
                 app.pendingPushMessageId?.let { id ->
                     app.pendingPushMessageId = null
                     controller.openMessageAsync(id)
                 }
+            }
+        }
+        LaunchedEffect(app.pushRefreshTick) {
+            if (controller.boot == Boot.SignedIn && app.pushRefreshTick > 0) {
+                controller.refreshPushSettingsAsync()
             }
         }
         LaunchedEffect(app.pendingPushMessageId) {
@@ -54,12 +65,11 @@ fun MailXApp(app: MailXApplication) {
                 Boot.SignedOut -> AuthScreen(controller)
                 Boot.SignedIn -> {
                     val draft = controller.composer
-                    if (draft != null) {
-                        ComposeScreen(controller, draft)
-                    } else if (controller.account == null) {
-                        ConnectScreen(controller)
-                    } else {
-                        MailScreen(controller)
+                    when {
+                        controller.showSettings -> SettingsScreen(controller)
+                        draft != null -> ComposeScreen(controller, draft)
+                        controller.account == null -> ConnectScreen(controller)
+                        else -> MailScreen(controller)
                     }
                 }
             }

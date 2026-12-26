@@ -1,6 +1,7 @@
 package dev.xeroneon.mailx.ui
 
 import android.app.DownloadManager
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -16,12 +17,15 @@ import dev.xeroneon.mailx.data.FolderDto
 import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
 import dev.xeroneon.mailx.data.MessageSummaryDto
+import dev.xeroneon.mailx.data.PushSettingsDto
 import dev.xeroneon.mailx.data.SaveDraftRequest
 import dev.xeroneon.mailx.data.SendMessageRequest
 import dev.xeroneon.mailx.data.UpdateFlagsRequest
+import dev.xeroneon.mailx.data.UpdatePushSettingsRequest
 import dev.xeroneon.mailx.domain.AuthRules
 import dev.xeroneon.mailx.domain.MailRules
 import dev.xeroneon.mailx.push.MailXPushService
+import org.unifiedpush.android.connector.UnifiedPush
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,6 +99,23 @@ class MailXController(private val app: MailXApplication) {
         private set
     var movePickerOpen by mutableStateOf(false)
         private set
+    var showSettings by mutableStateOf(false)
+        private set
+    var pushSettings by mutableStateOf<PushSettingsDto?>(null)
+        private set
+    var pushLoading by mutableStateOf(false)
+        private set
+    var pushNotice by mutableStateOf<String?>(null)
+        private set
+
+    val pushStatus: String
+        get() = app.pushStatus
+    val pushEndpoint: String?
+        get() = app.prefs.pushEndpoint()
+    val pushDistributor: String?
+        get() = runCatching { UnifiedPush.getSavedDistributor(app) }.getOrNull()
+    val pushDistributors: List<String>
+        get() = runCatching { UnifiedPush.getDistributors(app) }.getOrDefault(emptyList())
 
     val origin: String
         get() = app.prefs.origin() ?: AuthRules.DEFAULT_ORIGIN
@@ -334,6 +355,100 @@ class MailXController(private val app: MailXApplication) {
                 is ApiResult.Ok -> finishMessageAction(detail.id, "Message moved.")
                 is ApiResult.Err -> error = res.message
             }
+        }
+    }
+
+    fun openSettings() {
+        showSettings = true
+        pushNotice = null
+        refreshPushSettingsAsync()
+    }
+
+    fun closeSettings() {
+        showSettings = false
+    }
+
+    fun refreshPushSettingsAsync() {
+        val o = origin
+        val t = token() ?: return
+        pushLoading = true
+        scope.launch {
+            when (val res = app.api.pushSettings(o, t)) {
+                is ApiResult.Ok -> pushSettings = res.value.settings
+                is ApiResult.Err -> error = res.message
+            }
+            pushLoading = false
+        }
+    }
+
+    fun savePushSettingsAsync(
+        enabled: Boolean? = null,
+        quietStart: String? = null,
+        quietEnd: String? = null,
+    ) {
+        val o = origin
+        val t = token() ?: return
+        pushLoading = true
+        pushNotice = null
+        error = null
+        scope.launch {
+            when (
+                val res = app.api.updatePushSettings(
+                    o,
+                    t,
+                    UpdatePushSettingsRequest(enabled = enabled, quietStart = quietStart, quietEnd = quietEnd),
+                )
+            ) {
+                is ApiResult.Ok -> {
+                    pushSettings = res.value.settings
+                    pushNotice = "Notification settings saved."
+                }
+                is ApiResult.Err -> error = res.message
+            }
+            pushLoading = false
+        }
+    }
+
+    fun sendTestPushAsync() {
+        val o = origin
+        val t = token() ?: return
+        pushLoading = true
+        pushNotice = null
+        error = null
+        scope.launch {
+            when (val res = app.api.testPush(o, t)) {
+                is ApiResult.Ok -> {
+                    pushNotice = when {
+                        res.value.sent > 0 && res.value.failed > 0 ->
+                            "Test sent to ${res.value.sent} endpoint(s), ${res.value.failed} failed."
+                        res.value.sent > 0 -> "Test notification sent to ${res.value.sent} device endpoint(s)."
+                        res.value.failed > 0 -> "Test failed for ${res.value.failed} endpoint(s)."
+                        else -> "No linked devices yet — connect a UnifiedPush distributor first."
+                    }
+                }
+                is ApiResult.Err -> error = res.message
+            }
+            pushLoading = false
+        }
+    }
+
+    fun reconnectPush(context: Context) {
+        pushNotice = null
+        error = null
+        MailXPushService.registerWithDistributor(context)
+        scope.launch {
+            delay(2500)
+            refreshPushSettingsAsync()
+        }
+    }
+
+    fun pickPushDistributor(context: Context) {
+        pushNotice = null
+        error = null
+        MailXPushService.pickDistributor(context)
+        scope.launch {
+            delay(2500)
+            refreshPushSettingsAsync()
         }
     }
 
@@ -597,6 +712,10 @@ class MailXController(private val app: MailXApplication) {
         }
         MailXPushService.unregisterWithDistributor(app)
         app.tokens.clear()
+        showSettings = false
+        pushSettings = null
+        pushNotice = null
+        app.pushStatus = "Signed out"
         clearSelection()
         me = null
         account = null

@@ -204,6 +204,28 @@ class ApiClient(
             executeData(request, UnregisterPushResult.serializer())
         }
 
+    suspend fun pushSettings(origin: String, token: String): ApiResult<PushSettingsData> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/push/settings", token), PushSettingsData.serializer())
+        }
+
+    suspend fun updatePushSettings(
+        origin: String,
+        token: String,
+        request: UpdatePushSettingsRequest,
+    ): ApiResult<PushSettingsData> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(UpdatePushSettingsRequest.serializer(), request)
+        executeData(
+            methodJson("PUT", origin, "/api/v1/push/settings", token, body),
+            PushSettingsData.serializer(),
+        )
+    }
+
+    suspend fun testPush(origin: String, token: String): ApiResult<TestPushResult> =
+        withContext(Dispatchers.IO) {
+            executeData(postJson(origin, "/api/v1/push/test", token, "{}"), TestPushResult.serializer())
+        }
+
     suspend fun deleteMessage(origin: String, token: String, id: String): ApiResult<DeleteResult> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()

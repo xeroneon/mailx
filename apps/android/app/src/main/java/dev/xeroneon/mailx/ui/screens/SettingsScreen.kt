@@ -1,0 +1,377 @@
+package dev.xeroneon.mailx.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.xeroneon.mailx.ui.MailXController
+import dev.xeroneon.mailx.ui.theme.LocalMx
+
+/**
+ * Native Android settings screen: account info, UnifiedPush notification state
+ * / diagnostics, quiet hours (server-side), test push, distributor picker.
+ */
+@Composable
+fun SettingsScreen(controller: MailXController) {
+    val colors = LocalMx.current
+    val context = LocalContext.current
+    val settings = controller.pushSettings
+    var quietStart by remember { mutableStateOf("") }
+    var quietEnd by remember { mutableStateOf("") }
+    LaunchedEffect(settings) {
+        settings?.let {
+            quietStart = it.quietStart
+            quietEnd = it.quietEnd
+        }
+    }
+    LaunchedEffect(Unit) { controller.refreshPushSettingsAsync() }
+    BackHandler(enabled = true) { controller.closeSettings() }
+
+    val timePattern = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
+    val quietValid = timePattern.matches(quietStart) && timePattern.matches(quietEnd)
+    val quietChanged = settings != null &&
+        (quietStart != settings.quietStart || quietEnd != settings.quietEnd)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { controller.closeSettings() }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to mail",
+                    tint = colors.text,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Settings", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    controller.account?.email ?: "MailX",
+                    color = colors.textSubtle,
+                    fontSize = 11.5.sp,
+                )
+            }
+            if (controller.pushLoading) {
+                Text("Working…", color = colors.accentStrong, fontSize = 11.5.sp)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            controller.error?.let { err ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.danger.copy(alpha = 0.12f))
+                        .border(1.dp, colors.danger.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(err, color = colors.danger, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        "Dismiss",
+                        color = colors.danger,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable { controller.clearError() }
+                            .padding(start = 10.dp),
+                    )
+                }
+            }
+
+            SettingsCard(title = "Account") {
+                val account = controller.account
+                Text(
+                    account?.displayName?.ifBlank { account.email } ?: controller.me?.user?.email ?: "Signed in",
+                    color = colors.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (account != null) {
+                    Text(account.email, color = colors.textMuted, fontSize = 12.5.sp)
+                }
+                Text("Server · ${controller.origin}", color = colors.textSubtle, fontSize = 11.5.sp)
+                Spacer(Modifier.height(4.dp))
+                SettingsPill(
+                    label = if (controller.busy) "Signing out…" else "Sign out",
+                    enabled = !controller.busy,
+                    onClick = { controller.signOutAsync() },
+                )
+            }
+
+            SettingsCard(title = "Notifications") {
+                StatusRow("Push status", controller.pushStatus)
+                StatusRow(
+                    "Distributor",
+                    controller.pushDistributor
+                        ?: if (controller.pushDistributors.isEmpty()) {
+                            "None installed — install ntfy (with UnifiedPush distributor support)"
+                        } else {
+                            "None selected · installed: ${controller.pushDistributors.joinToString()}"
+                        },
+                )
+                StatusRow(
+                    "UnifiedPush endpoint",
+                    controller.pushEndpoint ?: "Not assigned yet — choose a distributor or reconnect below",
+                )
+                StatusRow(
+                    "Linked devices on server",
+                    settings?.let { "${it.endpointCount} endpoint${if (it.endpointCount == 1) "" else "s"}" } ?: "Loading…",
+                )
+                StatusRow(
+                    "New-mail push",
+                    settings?.let { if (it.enabled) "On" else "Off" } ?: "Loading…",
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPill(
+                        label = "Reconnect push",
+                        primary = true,
+                        enabled = !controller.pushLoading,
+                        onClick = { controller.reconnectPush(context) },
+                    )
+                    SettingsPill(
+                        label = if (controller.pushLoading) "Refresh" else "Refresh",
+                        enabled = !controller.pushLoading,
+                        onClick = { controller.refreshPushSettingsAsync() },
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPill(
+                        label = "Choose distributor",
+                        enabled = !controller.pushLoading,
+                        onClick = { controller.pickPushDistributor(context) },
+                    )
+                    SettingsPill(
+                        label = "Send test",
+                        enabled = !controller.pushLoading && (settings?.endpointCount ?: 0) > 0,
+                        onClick = { controller.sendTestPushAsync() },
+                    )
+                }
+                if (settings != null) {
+                    Spacer(Modifier.height(6.dp))
+                    SettingsPill(
+                        label = if (settings.enabled) "Turn notifications off" else "Turn notifications on",
+                        enabled = !controller.pushLoading,
+                        onClick = { controller.savePushSettingsAsync(enabled = !settings.enabled) },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "QUIET HOURS",
+                        color = colors.textSubtle,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
+                    )
+                    Text(
+                        "Evaluated on the server in ${settings.timezone}; windows may wrap midnight (22:00 → 07:00).",
+                        color = colors.textSubtle,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        QuietField(
+                            label = "Start",
+                            value = quietStart,
+                            enabled = !controller.pushLoading,
+                            onChange = { quietStart = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuietField(
+                            label = "End",
+                            value = quietEnd,
+                            enabled = !controller.pushLoading,
+                            onChange = { quietEnd = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SettingsPill(
+                        label = "Save quiet hours",
+                        primary = quietValid && quietChanged,
+                        enabled = !controller.pushLoading && quietValid && quietChanged,
+                        onClick = { controller.savePushSettingsAsync(quietStart = quietStart, quietEnd = quietEnd) },
+                    )
+                }
+                controller.pushNotice?.let { notice ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(notice, color = colors.accentStrong, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            SettingsCard(title = "Make push work") {
+                Text(
+                    "1. Install the ntfy app and set its server to https://ntfy.xeroneon.dev (or LAN http://192.168.1.111:2586).\n" +
+                        "2. Allow notifications for MailX and ntfy.\n" +
+                        "3. Tap “Choose distributor”, pick ntfy, then tap “Reconnect push”.\n" +
+                        "4. Linked devices on server should become 1; tap “Send test”.",
+                    color = colors.textMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                )
+                Text(
+                    "Only new, unseen INBOX mail arriving after a sync triggers a push; mail you send to yourself is skipped.",
+                    color = colors.textSubtle,
+                    fontSize = 11.5.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(title: String, content: @Composable () -> Unit) {
+    val colors = LocalMx.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            title.uppercase(),
+            color = colors.textSubtle,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.1.sp,
+        )
+        Spacer(Modifier.height(2.dp))
+        content()
+    }
+}
+
+@Composable
+private fun StatusRow(label: String, value: String) {
+    val colors = LocalMx.current
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(label, color = colors.textSubtle, fontSize = 11.sp)
+        Text(value, color = colors.text, fontSize = 12.5.sp, lineHeight = 17.sp)
+    }
+}
+
+@Composable
+private fun SettingsPill(
+    label: String,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = LocalMx.current
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(if (primary) colors.accentSoft else colors.surfaceRaised)
+            .border(
+                1.dp,
+                if (primary) colors.accent.copy(alpha = 0.35f) else colors.border,
+                shape,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(
+            label,
+            color = when {
+                !enabled -> colors.textSubtle.copy(alpha = 0.5f)
+                primary -> colors.accentStrong
+                else -> colors.textMuted
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun QuietField(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalMx.current
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = colors.textSubtle, fontSize = 10.5.sp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceRaised)
+                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = { if (it.length <= 5) onChange(it) },
+                enabled = enabled,
+                singleLine = true,
+                textStyle = TextStyle(color = colors.text, fontSize = 13.sp),
+                cursorBrush = SolidColor(colors.accentStrong),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}

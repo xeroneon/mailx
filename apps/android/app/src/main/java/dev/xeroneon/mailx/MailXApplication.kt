@@ -19,6 +19,12 @@ class MailXApplication : Application() {
     /** Deep-link target from a tapped push notification, consumed by MailXApp. */
     var pendingPushMessageId by mutableStateOf<String?>(null)
 
+    /** Human-readable UnifiedPush registration state for the Settings screen. */
+    var pushStatus by mutableStateOf("Not registered with a UnifiedPush distributor yet")
+
+    /** True while a new-mail notification is allowed (server-side push enabled). */
+    var pushRefreshTick by mutableStateOf(0)
+
     override fun onCreate() {
         super.onCreate()
         prefs = AppPrefs(this)

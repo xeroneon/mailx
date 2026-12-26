@@ -268,3 +268,28 @@ data class UnregisterPushResult(
     val unregistered: Boolean = true,
     val endpointCount: Int = 0,
 )
+
+@Serializable
+data class PushSettingsDto(
+    val enabled: Boolean = true,
+    val quietStart: String = "22:00",
+    val quietEnd: String = "07:00",
+    val endpointCount: Int = 0,
+    val timezone: String = "America/Los_Angeles",
+)
+
+@Serializable
+data class PushSettingsData(val settings: PushSettingsDto = PushSettingsDto())
+
+@Serializable
+data class UpdatePushSettingsRequest(
+    val enabled: Boolean? = null,
+    val quietStart: String? = null,
+    val quietEnd: String? = null,
+)
+
+@Serializable
+data class TestPushResult(
+    val sent: Int = 0,
+    val failed: Int = 0,
+)

@@ -555,6 +555,9 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
                 )
             }
             Spacer(Modifier.weight(1f))
+            TextButton(onClick = { controller.openSettings() }) {
+                Text("Settings", color = colors.textMuted, fontSize = 12.5.sp)
+            }
             TextButton(onClick = { controller.signOutAsync() }, enabled = !controller.busy) {
                 Text(
                     if (controller.busy) "Signing out…" else "Sign out",
