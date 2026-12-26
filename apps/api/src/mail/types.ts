@@ -95,4 +95,6 @@ export interface MailGateway {
     raw: Buffer,
     flags?: string[],
   ): Promise<{ uid: number | null }>
+  /** Permanently remove messages by UID from a mailbox (draft replace/delete). */
+  deleteMessages(account: AccountCredentials, path: string, uids: number[]): Promise<void>
 }

@@ -865,6 +865,22 @@ export function listMessagesForAccount(db: Db, accountId: string): Message[] {
   return rows.map(toMessage)
 }
 
+/** Remove local copies of a draft by RFC Message-ID (after IMAP replace/delete). */
+export function deleteDraftsByMessageId(db: Db, accountId: string, messageId: string): number {
+  const rows = db
+    .prepare(
+      `SELECT m.id FROM messages m
+       JOIN folders f ON f.id = m.folder_id
+       WHERE m.account_id = ? AND f.role = 'drafts' AND m.message_id = ?`,
+    )
+    .all(accountId, messageId) as Array<{ id: string }>
+  for (const row of rows) {
+    db.prepare('DELETE FROM mail_fts WHERE message_id = ?').run(row.id)
+    db.prepare('DELETE FROM messages WHERE id = ?').run(row.id)
+  }
+  return rows.length
+}
+
 export function getMessageForUser(db: Db, messageId: string, userId: string): Message | undefined {
   const row = db
     .prepare(

@@ -180,12 +180,30 @@ data class SendMessageRequest(
     val subject: String? = null,
     val text: String,
     val inReplyTo: String? = null,
+    val draftMessageId: String? = null,
 )
 
 @Serializable
 data class SendResult(
     val sent: Boolean = true,
     val savedToSent: Boolean = true,
+)
+
+@Serializable
+data class SaveDraftRequest(
+    val accountId: String,
+    val messageId: String? = null,
+    val to: String? = null,
+    val cc: String? = null,
+    val subject: String? = null,
+    val text: String,
+)
+
+@Serializable
+data class SaveDraftResult(
+    val saved: Boolean = true,
+    val messageId: String,
+    val replaced: Boolean = false,
 )
 
 @Serializable

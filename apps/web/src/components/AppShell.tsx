@@ -5,11 +5,13 @@ import {
   ApiError,
   apiAccounts,
   apiConnectAccount,
+  apiDeleteDraft,
   apiFolders,
   apiLogout,
   apiMarkRead,
   apiMessage,
   apiMessages,
+  apiSaveDraft,
   apiSendMessage,
   apiSyncAccount,
   apiThread,
@@ -64,6 +66,7 @@ type ComposerDraft = {
   subject: string
   text: string
   inReplyTo?: string | null
+  draftMessageId?: string | null
 }
 
 export function AppShell({ user }: { user: MeData['user'] }) {
@@ -369,7 +372,27 @@ function MailWorkspace({
   }
 
   function openCompose() {
-    setComposer({ title: 'Compose', to: '', cc: '', subject: '', text: '', inReplyTo: null })
+    setComposer({
+      title: 'Compose',
+      to: '',
+      cc: '',
+      subject: '',
+      text: '',
+      inReplyTo: null,
+      draftMessageId: null,
+    })
+  }
+
+  function openEditDraft(current: MessageDetail) {
+    setComposer({
+      title: 'Edit draft',
+      to: addressList(current.to),
+      cc: addressList(current.cc),
+      subject: current.subject,
+      text: current.bodyText ?? '',
+      inReplyTo: null,
+      draftMessageId: current.messageId,
+    })
   }
 
   function openReply(current: MessageDetail, mode: 'reply' | 'replyAll' | 'forward') {
@@ -415,6 +438,19 @@ function MailWorkspace({
       text: quoted,
       inReplyTo: mode === 'forward' ? null : current.messageId,
     })
+  }
+
+  async function handleDraftSaved() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['accounts'] }),
+      queryClient.invalidateQueries({ queryKey: ['folders', account.id] }),
+      folderId ? queryClient.invalidateQueries({ queryKey: ['messages', folderId] }) : null,
+    ])
+    window.setTimeout(() => {
+      void queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      if (folderId) void queryClient.invalidateQueries({ queryKey: ['messages', folderId] })
+    }, 2500)
   }
 
   async function handleSent() {
@@ -649,6 +685,15 @@ function MailWorkspace({
             </div>
 
             <div className="mx-reader-actions">
+              {folders.find((folder) => folder.id === detail.folderId)?.role === 'drafts' ? (
+                <button
+                  className="mx-btn mx-btn-ghost mx-btn-tiny"
+                  type="button"
+                  onClick={() => openEditDraft(detail)}
+                >
+                  Edit draft
+                </button>
+              ) : null}
               <button
                 className="mx-btn mx-btn-ghost mx-btn-tiny"
                 type="button"
@@ -724,6 +769,7 @@ function MailWorkspace({
           initial={composer}
           onClose={() => setComposer(null)}
           onSent={handleSent}
+          onDraftSaved={handleDraftSaved}
         />
       ) : null}
     </div>
@@ -735,18 +781,66 @@ function ComposerOverlay({
   initial,
   onClose,
   onSent,
+  onDraftSaved,
 }: {
   accountId: string
   initial: ComposerDraft
   onClose: () => void
   onSent: () => Promise<void>
+  onDraftSaved: () => Promise<void>
 }) {
   const [to, setTo] = useState(initial.to)
   const [cc, setCc] = useState(initial.cc)
   const [subject, setSubject] = useState(initial.subject)
   const [text, setText] = useState(initial.text)
   const [busy, setBusy] = useState(false)
+  const [savingDraft, setSavingDraft] = useState(false)
+  const [draftId, setDraftId] = useState<string | null>(initial.draftMessageId ?? null)
+  const [draftNote, setDraftNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  async function saveDraft() {
+    if (busy || savingDraft) return
+    if (!to.trim() && !subject.trim() && !text.trim()) {
+      setError('Write something before saving a draft.')
+      return
+    }
+    setSavingDraft(true)
+    setError(null)
+    setDraftNote(null)
+    try {
+      const result = await apiSaveDraft({
+        accountId,
+        messageId: draftId ?? undefined,
+        to: to.trim() || undefined,
+        cc: cc.trim() || undefined,
+        subject,
+        text,
+      })
+      setDraftId(result.messageId)
+      setDraftNote(result.replaced ? 'Draft updated in Zoho Drafts.' : 'Draft saved to Zoho Drafts.')
+      await onDraftSaved()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the draft.')
+    } finally {
+      setSavingDraft(false)
+    }
+  }
+
+  async function deleteDraft() {
+    if (!draftId || busy || savingDraft) return
+    setSavingDraft(true)
+    setError(null)
+    try {
+      await apiDeleteDraft(accountId, draftId)
+      await onDraftSaved()
+      onClose()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not delete the draft.')
+    } finally {
+      setSavingDraft(false)
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -765,6 +859,7 @@ function ComposerOverlay({
         subject,
         text,
         inReplyTo: initial.inReplyTo || undefined,
+        draftMessageId: draftId || undefined,
       })
       if (!result.savedToSent) {
         // Sent to Zoho but the Sent-folder copy failed; still delivered.
@@ -848,21 +943,44 @@ function ComposerOverlay({
               disabled={busy}
             />
           </label>
+          {draftNote ? (
+            <p className="mx-notice mx-composer-note" role="status">
+              {draftNote}
+            </p>
+          ) : null}
           {error ? (
             <p className="mx-error" role="alert">
               {error}
             </p>
           ) : null}
           <div className="mx-composer-actions">
+            {draftId ? (
+              <button
+                type="button"
+                className="mx-btn mx-btn-ghost"
+                onClick={deleteDraft}
+                disabled={busy || savingDraft}
+              >
+                Delete draft
+              </button>
+            ) : null}
             <button
               type="button"
               className="mx-btn mx-btn-ghost"
               onClick={onClose}
-              disabled={busy}
+              disabled={busy || savingDraft}
             >
               Cancel
             </button>
-            <button type="submit" className="mx-btn mx-btn-primary" disabled={busy}>
+            <button
+              type="button"
+              className="mx-btn mx-btn-ghost"
+              onClick={saveDraft}
+              disabled={busy || savingDraft}
+            >
+              {savingDraft ? 'Saving draft…' : 'Save draft'}
+            </button>
+            <button type="submit" className="mx-btn mx-btn-primary" disabled={busy || savingDraft}>
               {busy ? 'Sending…' : 'Send'}
             </button>
           </div>

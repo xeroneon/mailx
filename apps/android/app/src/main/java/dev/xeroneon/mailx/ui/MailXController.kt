@@ -6,11 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.xeroneon.mailx.MailXApplication
 import dev.xeroneon.mailx.data.AccountDto
+import dev.xeroneon.mailx.data.AddressDto
 import dev.xeroneon.mailx.data.ApiResult
 import dev.xeroneon.mailx.data.FolderDto
 import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
 import dev.xeroneon.mailx.data.MessageSummaryDto
+import dev.xeroneon.mailx.data.SaveDraftRequest
 import dev.xeroneon.mailx.data.SendMessageRequest
 import dev.xeroneon.mailx.domain.AuthRules
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +30,7 @@ data class ComposeDraft(
     val subject: String = "",
     val text: String = "",
     val inReplyTo: String? = null,
+    val draftMessageId: String? = null,
 )
 
 /**
@@ -70,6 +73,8 @@ class MailXController(private val app: MailXApplication) {
     var composer by mutableStateOf<ComposeDraft?>(null)
         private set
     var sending by mutableStateOf(false)
+        private set
+    var savingDraft by mutableStateOf(false)
         private set
     var sentNotice by mutableStateOf<String?>(null)
         private set
@@ -163,7 +168,66 @@ class MailXController(private val app: MailXApplication) {
             subject = subject,
             text = body,
             inReplyTo = if (mode == "forward") null else detail.messageId,
+            draftMessageId = null,
         )
+    }
+
+    fun editDraft() {
+        val detail = selectedMessage ?: return
+        error = null
+        fun label(address: AddressDto): String =
+            if (address.name.isNotBlank()) "${address.name} <${address.email}>" else address.email
+        composer = ComposeDraft(
+            title = "Edit draft",
+            to = detail.to.joinToString(", ") { label(it) },
+            cc = detail.cc.joinToString(", ") { label(it) },
+            subject = detail.subject,
+            text = detail.bodyText.orEmpty(),
+            inReplyTo = null,
+            draftMessageId = detail.messageId,
+        )
+    }
+
+    fun saveDraftAsync(draft: ComposeDraft) {
+        if (savingDraft) return
+        val o = origin
+        val t = token()
+        val acc = account
+        if (t == null || acc == null) {
+            error = "You are not signed in."
+            return
+        }
+        if (draft.to.trim().isEmpty() && draft.subject.trim().isEmpty() && draft.text.trim().isEmpty()) {
+            error = "Write something before saving a draft."
+            return
+        }
+        savingDraft = true
+        error = null
+        scope.launch {
+            val request = SaveDraftRequest(
+                accountId = acc.id,
+                messageId = draft.draftMessageId,
+                to = draft.to.trim().ifBlank { null },
+                cc = draft.cc.trim().ifBlank { null },
+                subject = draft.subject,
+                text = draft.text,
+            )
+            when (val res = app.api.saveDraft(o, t, request)) {
+                is ApiResult.Ok -> {
+                    savingDraft = false
+                    composer = null
+                    sentNotice = "Draft saved to Zoho Drafts."
+                    delay(1800)
+                    loadFolders()
+                    delay(4000)
+                    sentNotice = null
+                }
+                is ApiResult.Err -> {
+                    savingDraft = false
+                    error = res.message
+                }
+            }
+        }
     }
 
     fun sendAsync(draft: ComposeDraft) {
@@ -189,6 +253,7 @@ class MailXController(private val app: MailXApplication) {
                 subject = draft.subject,
                 text = draft.text,
                 inReplyTo = draft.inReplyTo,
+                draftMessageId = draft.draftMessageId,
             )
             when (val res = app.api.sendMessage(o, t, request)) {
                 is ApiResult.Ok -> {

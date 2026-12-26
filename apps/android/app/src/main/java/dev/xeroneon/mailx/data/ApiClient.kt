@@ -144,6 +144,15 @@ class ApiClient(
         executeData(postJson(origin, "/api/v1/messages/send", token, body), SendResult.serializer())
     }
 
+    suspend fun saveDraft(
+        origin: String,
+        token: String,
+        request: SaveDraftRequest,
+    ): ApiResult<SaveDraftResult> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(SaveDraftRequest.serializer(), request)
+        executeData(postJson(origin, "/api/v1/drafts", token, body), SaveDraftResult.serializer())
+    }
+
     // ── Plumbing ───────────────────────────────────────────────────────────
 
     private fun get(origin: String, path: String, token: String): Request {

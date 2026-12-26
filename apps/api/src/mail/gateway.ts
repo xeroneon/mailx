@@ -277,6 +277,28 @@ export class ImapflowGateway implements MailGateway {
       return { uid }
     })
   }
+
+  async deleteMessages(account: AccountCredentials, path: string, uids: number[]): Promise<void> {
+    if (uids.length === 0) return
+    await retryTransient(() => this.deleteMessagesOnce(account, path, uids))
+  }
+
+  private async deleteMessagesOnce(
+    account: AccountCredentials,
+    path: string,
+    uids: number[],
+  ): Promise<void> {
+    await withClient(account, async (client) => {
+      const lock = await client.getMailboxLock(path)
+      try {
+        for (const uid of uids) {
+          await client.messageDelete(String(uid), { uid: true })
+        }
+      } finally {
+        lock.release()
+      }
+    })
+  }
 }
 
 export type { MailAddress }

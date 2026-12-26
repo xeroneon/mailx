@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   connectAccountRequestSchema,
   readMessageRequestSchema,
+  saveDraftRequestSchema,
   sendMessageRequestSchema,
 } from '@mailx/contract'
 import {
@@ -16,6 +17,7 @@ import {
 import {
   countMessages,
   createAccount,
+  deleteDraftsByMessageId,
   findAccountByEmailForUser,
   findAccountForUser,
   getAccount,
@@ -82,6 +84,46 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
   const authUser = (req: FastifyRequest, reply: FastifyReply) => {
     const auth = requireAuth(req, reply, deps.authDeps)
     return auth ? auth.user : null
+  }
+
+  const normRfc = (value: string | null | undefined): string | null => {
+    if (!value) return null
+    const angle = /<([^<>]+)>/.exec(value)
+    const inner = (angle?.[1] ?? value).trim().toLowerCase()
+    return inner || null
+  }
+
+  /** Delete any Zoho Drafts copy (and local row) matching an RFC Message-ID. */
+  const removeDraftByRfcId = async (
+    account: MailAccount,
+    rfcId: string,
+  ): Promise<{ uids: number[]; localRemoved: number; path: string }> => {
+    const creds = credentialsFromAccount(account)
+    const localDrafts = listFolders(db, account.id).find((folder) => folder.role === 'drafts')
+    const path = localDrafts?.path ?? 'Drafts'
+    let remoteFolders: Awaited<ReturnType<MailGateway['listFolders']>> = []
+    try {
+      remoteFolders = await gateway.listFolders(creds)
+    } catch {
+      remoteFolders = []
+    }
+    const remote =
+      remoteFolders.find((folder) => folder.path === path) ??
+      remoteFolders.find((folder) => folder.specialUse?.toLowerCase() === '\\drafts')
+    let uids: number[] = []
+    if (remote?.uidNext && remote.uidNext > 1) {
+      const envelopes = await gateway.fetchEnvelopes(
+        creds,
+        remote.path,
+        Math.max(1, remote.uidNext - 50),
+        remote.uidNext - 1,
+      )
+      const target = normRfc(rfcId)
+      uids = envelopes.filter((envelope) => normRfc(envelope.messageId) === target).map((env) => env.uid)
+    }
+    if (uids.length > 0) await gateway.deleteMessages(creds, remote?.path ?? path, uids)
+    const localRemoved = deleteDraftsByMessageId(db, account.id, rfcId)
+    return { uids, localRemoved, path }
   }
 
   // ── Accounts ───────────────────────────────────────────────────────────────
@@ -408,6 +450,13 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     }
 
     let savedToSent = false
+    if (body.draftMessageId) {
+      try {
+        await removeDraftByRfcId(account, body.draftMessageId)
+      } catch (err) {
+        req.log.warn({ err, accountId: account.id }, 'mail sent but draft cleanup failed')
+      }
+    }
     try {
       const sentFolder =
         listFolders(db, account.id).find((folder) => folder.role === 'sent') ?? {
@@ -454,6 +503,85 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       req.log.warn({ err, accountId: account.id }, 'mail sent but Sent copy check/append failed')
     }
     return reply.send({ ok: true, data: { sent: true, savedToSent } })
+  })
+
+  // ── Drafts (M2) ────────────────────────────────────────────────────────────
+  app.post(`${API_PREFIX}/drafts`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const parsed = parseBody(saveDraftRequestSchema, req.body)
+    if (!parsed.ok) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Invalid request body.', parsed.details)
+    }
+    const body = parsed.data
+    const account = findAccountForUser(db, body.accountId, user.id)
+    if (!account) return fail(reply, 404, ERROR_CODES.notFound, 'Account not found.')
+    const to = parseRecipients(body.to)
+    const cc = parseRecipients(body.cc)
+    const bcc = parseRecipients(body.bcc)
+    const ts = now()
+    const existingId = body.messageId?.trim() || null
+    const rfcId = existingId ?? messageIdFor(ts, account.email)
+    const raw = await buildRawMessage({
+      fromEmail: account.email,
+      fromName: account.displayName || undefined,
+      to,
+      cc,
+      bcc,
+      subject: body.subject?.trim() ?? '',
+      text: body.text,
+      messageId: rfcId,
+      dateMs: ts,
+    })
+    const creds = credentialsFromAccount(account)
+    const draftsPath = listFolders(db, account.id).find((folder) => folder.role === 'drafts')?.path ?? 'Drafts'
+    try {
+      let replaced = false
+      if (existingId) {
+        const previous = await removeDraftByRfcId(account, existingId)
+        replaced = previous.uids.length > 0 || previous.localRemoved > 0
+      }
+      await gateway.appendMessage(creds, draftsPath, raw, ['\\Draft', '\\Seen'])
+      if (deps.engine) void deps.engine.syncAccount(account.id).catch(() => undefined)
+      return reply.send({ ok: true, data: { saved: true, messageId: rfcId, replaced } })
+    } catch (err) {
+      req.log.error({ err, accountId: account.id }, 'draft save failed')
+      return fail(
+        reply,
+        502,
+        ERROR_CODES.upstreamError,
+        'Could not save the draft to Zoho Mail. Try again in a moment.',
+      )
+    }
+  })
+
+  app.delete(`${API_PREFIX}/drafts`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const query = req.query as { accountId?: string; messageId?: string } | undefined
+    const accountId = typeof query?.accountId === 'string' ? query.accountId : ''
+    const rfcId = typeof query?.messageId === 'string' ? query.messageId.trim() : ''
+    if (!accountId || !rfcId) {
+      return fail(reply, 400, ERROR_CODES.validation, 'accountId and messageId are required.')
+    }
+    const account = findAccountForUser(db, accountId, user.id)
+    if (!account) return fail(reply, 404, ERROR_CODES.notFound, 'Account not found.')
+    try {
+      const result = await removeDraftByRfcId(account, rfcId)
+      if (deps.engine) void deps.engine.syncAccount(account.id).catch(() => undefined)
+      return reply.send({
+        ok: true,
+        data: { deleted: true, removed: result.uids.length + result.localRemoved },
+      })
+    } catch (err) {
+      req.log.error({ err, accountId: account.id }, 'draft delete failed')
+      return fail(
+        reply,
+        502,
+        ERROR_CODES.upstreamError,
+        'Could not delete the draft from Zoho Mail. Try again in a moment.',
+      )
+    }
   })
 
   // ── Conversation thread (M2) ───────────────────────────────────────────────

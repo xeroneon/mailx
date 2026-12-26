@@ -67,6 +67,7 @@ class FakeGateway implements MailGateway {
   }
 
   appended: Array<{ path: string; raw: Buffer; flags: string[] }> = []
+  deleted: Array<{ path: string; uids: number[] }> = []
 
   async appendMessage(
     _account: AccountCredentials,
@@ -76,6 +77,10 @@ class FakeGateway implements MailGateway {
   ): Promise<{ uid: number | null }> {
     this.appended.push({ path, raw, flags })
     return { uid: 900 }
+  }
+
+  async deleteMessages(_account: AccountCredentials, path: string, uids: number[]): Promise<void> {
+    this.deleted.push({ path, uids })
   }
 }
 
@@ -688,6 +693,70 @@ describe('send + threads (M2)', () => {
     expect(res.statusCode).toBe(200)
     expect(res.json().data).toEqual({ sent: true, savedToSent: true })
     expect(gateway.appended).toHaveLength(0)
+  })
+
+  it('saves a new draft to Drafts, replaces an existing draft by Message-ID, and deletes it', async () => {
+    const { cookie, accountId } = await setup()
+    const headers = { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' }
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/drafts',
+      headers,
+      payload: {
+        accountId,
+        to: 'draft@example.com',
+        subject: 'Unfinished thought',
+        text: 'Draft body v1.',
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const draftId = created.json().data.messageId as string
+    expect(draftId).toMatch(/^<mailx\./)
+    expect(created.json().data.replaced).toBe(false)
+    const appended = gateway.appended[0]
+    expect(appended?.path).toBe('Drafts')
+    expect(appended?.flags).toEqual(['\\Draft', '\\Seen'])
+    expect(appended?.raw.toString('utf8')).toContain('Draft body v1.')
+    expect(appended?.raw.toString('utf8')).toMatch(new RegExp(`Message-ID: ${draftId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
+
+    // Simulate the existing draft as visible over IMAP, then update it.
+    gateway.store.folders.push({
+      path: 'Drafts',
+      name: 'Drafts',
+      delimiter: '/',
+      specialUse: '\\Drafts',
+      uidValidity: 40,
+      uidNext: 2,
+      totalCount: 1,
+      unreadCount: 0,
+    })
+    gateway.store.envelopes.Drafts = [env(1, 'Unfinished thought', { messageId: draftId })]
+    const updated = await app.inject({
+      method: 'POST',
+      url: '/api/v1/drafts',
+      headers,
+      payload: {
+        accountId,
+        messageId: draftId,
+        to: 'draft@example.com',
+        subject: 'Unfinished thought',
+        text: 'Draft body v2.',
+      },
+    })
+    expect(updated.statusCode).toBe(200)
+    expect(updated.json().data.messageId).toBe(draftId)
+    expect(updated.json().data.replaced).toBe(true)
+    expect(gateway.deleted).toEqual([{ path: 'Drafts', uids: [1] }])
+    expect(gateway.appended[1]?.raw.toString('utf8')).toContain('Draft body v2.')
+
+    const removed = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/drafts?accountId=${accountId}&messageId=${encodeURIComponent(draftId)}`,
+      headers,
+    })
+    expect(removed.statusCode).toBe(200)
+    expect(removed.json().data.deleted).toBe(true)
+    expect(removed.json().data.removed).toBeGreaterThanOrEqual(1)
   })
 
   it('validates recipients, hides foreign accounts, and reports SMTP failures', async () => {

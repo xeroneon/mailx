@@ -124,11 +124,15 @@ fun MailScreen(controller: MailXController) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val detail = controller.selectedMessage
                 if (detail != null) {
+                    val isDraft =
+                        controller.folders.firstOrNull { it.id == controller.selectedFolderId }?.role == "drafts"
                     ReaderView(
                         detail = detail,
                         thread = controller.thread,
+                        isDraft = isDraft,
                         onBack = { controller.closeMessage() },
                         onReply = { mode -> controller.openReply(mode) },
+                        onEditDraft = { controller.editDraft() },
                         onOpenMessage = { id -> controller.openMessageAsync(id) },
                     )
                 } else {
@@ -409,8 +413,10 @@ private fun MessageRow(message: MessageSummaryDto, onClick: () -> Unit) {
 private fun ReaderView(
     detail: MessageDetailDto,
     thread: List<MessageSummaryDto>,
+    isDraft: Boolean,
     onBack: () -> Unit,
     onReply: (String) -> Unit,
+    onEditDraft: () -> Unit,
     onOpenMessage: (String) -> Unit,
 ) {
     val colors = LocalMx.current
@@ -433,6 +439,11 @@ private fun ReaderView(
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isDraft) {
+                TextButton(onClick = onEditDraft, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                    Text("Edit draft", color = colors.accentStrong, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             TextButton(onClick = { onReply("reply") }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                 Text("Reply", color = colors.accentStrong, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             }

@@ -220,10 +220,31 @@ export const sendMessageRequestSchema = z.object({
   text: z.string().max(200_000),
   inReplyTo: z.string().max(1000).optional(),
   references: z.array(z.string().max(1000)).max(50).optional(),
+  /** Existing Zoho Drafts Message-ID to remove after a successful send. */
+  draftMessageId: z.string().max(500).optional(),
 })
 
 export const sendMessageResponseSchema = okEnvelope(
   z.object({ sent: z.literal(true), savedToSent: z.boolean() }),
+)
+
+export const saveDraftRequestSchema = z.object({
+  accountId: z.string().min(1).max(64),
+  /** Existing draft's RFC Message-ID when updating a draft; omit for new. */
+  messageId: z.string().max(500).optional(),
+  to: addressListInputSchema.optional(),
+  cc: addressListInputSchema.optional(),
+  bcc: addressListInputSchema.optional(),
+  subject: z.string().max(500).optional(),
+  text: z.string().max(200_000),
+})
+
+export const saveDraftResponseSchema = okEnvelope(
+  z.object({ saved: z.literal(true), messageId: z.string(), replaced: z.boolean() }),
+)
+
+export const deleteDraftResponseSchema = okEnvelope(
+  z.object({ deleted: z.literal(true), removed: z.number().int().nonnegative() }),
 )
 
 export const threadResponseSchema = okEnvelope(
@@ -233,6 +254,8 @@ export const threadResponseSchema = okEnvelope(
 // ── Inferred types (shared by API, web and tests) ────────────────────────────
 export type SendMessageInput = z.infer<typeof sendMessageRequestSchema>
 export type SendMessageData = z.infer<typeof sendMessageResponseSchema>['data']
+export type SaveDraftInput = z.infer<typeof saveDraftRequestSchema>
+export type SaveDraftData = z.infer<typeof saveDraftResponseSchema>['data']
 export type ThreadData = z.infer<typeof threadResponseSchema>['data']
 export type HealthData = z.infer<typeof healthDataSchema>
 export type PublicUser = z.infer<typeof publicUserSchema>

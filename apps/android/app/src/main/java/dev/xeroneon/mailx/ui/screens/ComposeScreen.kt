@@ -141,12 +141,38 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                             subject = subject,
                             text = text,
                             inReplyTo = initial.inReplyTo,
+                            draftMessageId = initial.draftMessageId,
                         ),
                     )
                 },
-                enabled = !controller.sending,
+                enabled = !controller.sending && !controller.savingDraft,
                 loading = controller.sending,
             )
+            Spacer(Modifier.height(6.dp))
+            TextButton(
+                onClick = {
+                    controller.saveDraftAsync(
+                        ComposeDraft(
+                            title = initial.title,
+                            to = to,
+                            cc = cc,
+                            subject = subject,
+                            text = text,
+                            inReplyTo = initial.inReplyTo,
+                            draftMessageId = initial.draftMessageId,
+                        ),
+                    )
+                },
+                enabled = !controller.sending && !controller.savingDraft,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (controller.savingDraft) "Saving draft…" else if (initial.draftMessageId != null) "Update draft" else "Save draft",
+                    color = colors.accentStrong,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Spacer(Modifier.height(24.dp))
         }
     }

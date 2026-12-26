@@ -4,6 +4,7 @@ import type {
   MeData,
   MessageDetail,
   MessageSummary,
+  SaveDraftInput,
   SendMessageInput,
 } from '@mailx/contract'
 
@@ -109,6 +110,18 @@ export const apiSendMessage = (input: SendMessageInput) =>
     method: 'POST',
     body: JSON.stringify(input),
   })
+
+export const apiSaveDraft = (input: SaveDraftInput) =>
+  apiRequest<{ saved: true; messageId: string; replaced: boolean }>('/api/v1/drafts', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+
+export const apiDeleteDraft = (accountId: string, messageId: string) =>
+  apiRequest<{ deleted: true; removed: number }>(
+    `/api/v1/drafts?accountId=${encodeURIComponent(accountId)}&messageId=${encodeURIComponent(messageId)}`,
+    { method: 'DELETE' },
+  )
 
 export const apiMarkRead = (messageId: string, read = true) =>
   apiRequest<{ message: MessageDetail }>(
