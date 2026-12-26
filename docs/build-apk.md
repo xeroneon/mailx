@@ -5,18 +5,23 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.1.5 latest (`android-v1.1.5`, release id 174) — star/read/archive/trash actions.**
-`mailx-native-v1.1.5.apk` (7,915,378 bytes, SHA-256
-`101a425f9a64fabc3586f5ba86e840a1217e00b7a9e4776fd19b31b86cbde665`,
-versionCode 10105, 14/14 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.5`
-— M3 organization actions in the reader (star, mark unread/read, archive,
-trash/delete forever). v1.1.4 (id 170) Orb-style list + search; v1.1.3 (167)
-design refresh; v1.1.2 (165) reader redesign + Back/autosave; v1.1.1 (162)
-Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed spinner hang; v1.0.1 fixed
-device-token login; v1.0.0 has the login bug — do not install. Same signing
-cert SHA-256 `36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`.
-Earlier: v1.1.4 (170, SHA-256 `bb27ce8e...fee0a8a1`), v1.0.2 (159, 7,866,226
+**Status: v1.1.6 latest (`android-v1.1.6`, release id 175) — M3 complete + M4 UnifiedPush push.**
+`mailx-native-v1.1.6.apk` (8,194,502 bytes, SHA-256
+`92d107a7caf501ef5c3df4dd67add03a51d0f1f16ac16f4c139cfcde90a9a24a`,
+versionCode 10106, 14/14 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.6`
+— bulk select/actions, move folder picker, attachment download, UnifiedPush
+notifications (ntfy distributor, channel, tap-to-open, quiet hours server).
+v1.1.5 (id 174) star/read/archive/trash actions; v1.1.4 (id 170) Orb-style
+list + search; v1.1.3 (167) design refresh; v1.1.2 (165) reader redesign +
+Back/autosave; v1.1.1 (162) Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed
+spinner hang; v1.0.1 fixed device-token login; v1.0.0 has the login bug — do
+not install. Same signing cert SHA-256
+`36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`.
+Dependencies for M4: `org.unifiedpush.android:connector:3.0.10` (Kotlin 2.0
+metadata), exclude its JVM `tink` and pin `tink-android:1.17.0` to avoid
+duplicate classes with security-crypto.
+Earlier: v1.1.5 (174, SHA-256 `101a425f...b86cbde665`), v1.0.2 (159, 7,866,226
 bytes, SHA-256 `8ff1e0f57663493dc13190422e7e40f93055226c4fc1bc2b5024173725163138`).
 Keystore at
 `~/.secrets/mailx/mailx.keystore` (PKCS12, alias `mailx`), signing env at

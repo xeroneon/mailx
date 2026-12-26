@@ -92,6 +92,47 @@
   unread" isn't immediately re-read. Verified live end-to-end on a self-sent
   test message: star → unread → archive (reindexed in Archive) → trash →
   permanent delete from Trash. Bulk selection still to do.
+- **M3 completion (live 2026-12-26):** `POST /messages/bulk {ids, action}`
+  handles archive/trash/read/unread/star/unstar per id, reporting
+  `{updated, failed}` (max 100 ids); one sync trigger after moves. Web list has
+  Select mode with checkboxes + bulk toolbar; Android long-press enters
+  selection mode with a horizontal action bar (Back exits). Web reader has a
+  Move-to dropdown; Android reader "Move…" opens a folder picker dialog.
+  Android attachment chips enqueue an authenticated DownloadManager download.
+  Live-verified bulk: star (1 updated + 1 missing failed) → archive (star
+  preserved) → trash → permanent delete; cleanup left Trash empty.
+- **M4 UnifiedPush notifications (live 2026-12-26):** push tables
+  (`push_endpoints`, `notification_prefs`, `push_deliveries` dedupe);
+  `PushNotifier` in `apps/api/src/mail/push.ts` posts JSON payloads
+  `{title,message,messageId,accountId,url}` to each registered endpoint with
+  `Content-Type: application/json`, `X-Title` (ASCII-safe) and `X-Tags: email`.
+  SyncEngine emits `NewMailEvent` only for unseen incremental INBOX inserts
+  (never on initial sync, never self-sent). Quiet hours default 22:00–07:00
+  evaluated in `MAILX_TIMEZONE` (default America/Los_Angeles), wraps midnight;
+  `POST /push/test` bypasses quiet hours and is what web Notifications panel
+  uses. Web sidebar → Notifications panel toggles enabled, edits quiet
+  start/end (HH:MM) with save on blur, shows endpoint count/timezone and test
+  button. Android uses UnifiedPush connector 3.0.10: `MailXPushService`
+  extends `PushService`, registers `POST /push/register` on `onNewEndpoint`,
+  builds channel `mailx_new_mail` with `ic_stat_mailx`, deep-links tapped
+  notifications via `MainActivity.EXTRA_MESSAGE_ID` →
+  `MailXApplication.pendingPushMessageId` → `MailXApp` opens the message;
+  `UnifiedPush.tryUseCurrentOrDefaultDistributor` then register on SignedIn;
+  sign-out unregisters endpoint + distributor; POST_NOTIFICATIONS requested in
+  MainActivity.
+  - **Android dependency trap:** connector 3.3.6 is compiled with Kotlin 2.2
+    metadata (incompatible with project Kotlin 2.0.21) and pulls JVM `tink`
+    which collides with `tink-android` from security-crypto. Use connector
+    **3.0.10** and exclude `com.google.crypto.tink:tink`, pinning
+    `tink-android:1.17.0`.
+  - **Live check:** registered a throwaway ntfy endpoint
+    `http://192.168.1.111:2586/mailx-probe-<hex>`, `POST /push/test` returned
+    `{sent:1,failed:0}`, and the ntfy topic poll showed the JSON payload; then
+    unregistered the probe (endpointCount 0). Real phone delivery awaits the
+    user's Android test with the ntfy distributor.
+  - Quiet-hours unit tests cover wrap/inside/outside/disabled; notifier tests
+    cover per-endpoint dedupe + self-skip; sync test covers incremental-only
+    new-mail events.
 
 ## Deploy / upgrade
 
