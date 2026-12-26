@@ -24,12 +24,14 @@ Compose/reply, search and push notifications are M2–M4 in
   `mx_session` for web (HttpOnly, SameSite=Lax, Origin CSRF check) and
   `Authorization: Bearer mxs_…` device sessions for Android.
 - **`apps/web`** — TanStack Start + React 19 + Router + Query, Linear-ish dark
-  surfaces from `@mailx/ui` `--mx-*` tokens. Sign in / create an account, then
-  the mail shell placeholder (sidebar folders, "connect Zoho in M1").
+  surfaces from `@mailx/ui` `--mx-*` tokens. Sign in, connect Zoho, folder
+  sidebar with unread/total counts, paginated message list, sanitized HTML
+  reader with attachments, mark read/unread, mobile folder selector.
 - **`apps/android`** — native Kotlin/Compose client (`dev.xeroneon.mailx`,
   minSdk 26, compile/target 36): sign-in with masked password + eye toggle,
-  revocable device bearer token in EncryptedSharedPreferences, home shell with
-  sign out. Signed releases go to Forgejo `xeroneon/mailx-releases`.
+  revocable device bearer token in EncryptedSharedPreferences, connect Zoho
+  screen, folder selector, message list + reader. Signed releases go to
+  Forgejo `xeroneon/mailx-releases`; v1.0.0 is published there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,
