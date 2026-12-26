@@ -9,7 +9,6 @@ type SessionInfo = z.infer<typeof sessionInfoSchema>
 export function iso(ms: number): string {
   return new Date(ms).toISOString()
 }
-
 export function serializeUser(user: User): PublicUser {
   return {
     id: user.id,

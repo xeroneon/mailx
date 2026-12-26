@@ -42,6 +42,8 @@ export const SCHEMA_SQL: string[] = [
     smtp_secure INTEGER NOT NULL DEFAULT 0,
     username TEXT NOT NULL,
     password TEXT NOT NULL,
+    last_sync_at INTEGER,
+    last_sync_error TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     UNIQUE(user_id, email)
@@ -105,7 +107,8 @@ export const SCHEMA_SQL: string[] = [
     content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
     size_bytes INTEGER NOT NULL DEFAULT 0,
     content_id TEXT,
-    part_id TEXT
+    part_id TEXT,
+    stored_path TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id)`,
   // Standalone FTS5 index; rows are written by indexMessage() alongside the

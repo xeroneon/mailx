@@ -17,10 +17,15 @@
     "@mailx/core": "workspace:*",
     "@mailx/db": "workspace:*",
     "fastify": "^5.12.10",
+    "imapflow": "^2.15.2",
+    "mailparser": "^3.15.13",
+    "sanitize-html": "^2.19.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/mailparser": "^3.10.0",
     "@types/node": "^22.5.4",
+    "@types/sanitize-html": "^2.16.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.0.2"
   }

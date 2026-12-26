@@ -33,12 +33,18 @@ import { clearCookieFor, fail, parseCookies, requireAuth, serializeSessionCookie
 import { parseBody } from './body.ts'
 import { cookieShouldBeSecure, type ApiConfig } from './config.ts'
 import { authData, meData } from './serialize.ts'
+import { ImapflowGateway } from './mail/gateway.ts'
+import type { SyncEngine } from './mail/sync.ts'
+import type { MailGateway } from './mail/types.ts'
+import { registerMailRoutes } from './routes/mail.ts'
 
 export type AppOptions = {
   config: ApiConfig
   db: Db
   now?: () => number
   logger?: boolean
+  gateway?: MailGateway
+  engine?: SyncEngine
 }
 
 const DUMMY_PASSWORD_HASH = hashPassword('mailx-timing-equalizer-not-a-real-password')
@@ -211,6 +217,16 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     const auth = requireAuth(req, reply, deps)
     if (!auth) return
     return reply.send({ ok: true, data: meData(auth.user, auth.session) })
+  })
+
+  // ── Mail accounts, folders, messages (M1) ─────────────────────────────────
+  registerMailRoutes(app, {
+    db,
+    config,
+    now,
+    gateway: opts.gateway ?? new ImapflowGateway(),
+    engine: opts.engine,
+    authDeps: deps,
   })
 
   app.setNotFoundHandler((_req, reply) =>

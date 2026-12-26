@@ -21,5 +21,6 @@ WORKDIR /app
 ENV NODE_ENV=production
 RUN npm install -g pnpm@9.15.9
 COPY --from=build /app ./
+COPY docker ./docker
 EXPOSE 3301 3300
-CMD ["node", "apps/api/dist/index.js"]
+CMD ["sh", "/app/docker/entrypoint.sh"]

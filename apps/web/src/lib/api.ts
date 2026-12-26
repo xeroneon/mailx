@@ -1,4 +1,10 @@
-import type { MeData } from '@mailx/contract'
+import type {
+  MailAccount,
+  MailFolder,
+  MeData,
+  MessageDetail,
+  MessageSummary,
+} from '@mailx/contract'
 
 export class ApiError extends Error {
   code: string
@@ -61,3 +67,42 @@ export const apiSignup = (input: { email: string; password: string; displayName?
   })
 
 export const apiLogout = () => apiRequest<{ revoked: boolean }>('/api/v1/auth/logout', { method: 'POST' })
+
+// ── Mail (M1) ────────────────────────────────────────────────────────────────
+export const apiAccounts = () => apiRequest<{ accounts: MailAccount[] }>('/api/v1/accounts')
+
+export const apiConnectAccount = (input: { email: string; password: string; displayName?: string }) =>
+  apiRequest<{ account: MailAccount }>('/api/v1/accounts', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+
+export const apiSyncAccount = (accountId: string) =>
+  apiRequest<{ started: boolean; syncing: boolean }>(
+    `/api/v1/accounts/${encodeURIComponent(accountId)}/sync`,
+    { method: 'POST' },
+  )
+
+export const apiFolders = (accountId: string) =>
+  apiRequest<{ folders: MailFolder[] }>(
+    `/api/v1/accounts/${encodeURIComponent(accountId)}/folders`,
+  )
+
+export const apiMessages = (folderId: string, limit = 50) =>
+  apiRequest<{ items: MessageSummary[]; total: number }>(
+    `/api/v1/folders/${encodeURIComponent(folderId)}/messages?limit=${limit}`,
+  )
+
+export const apiMessage = (messageId: string) =>
+  apiRequest<{ message: MessageDetail }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}`,
+  )
+
+export const apiMarkRead = (messageId: string, read = true) =>
+  apiRequest<{ message: MessageDetail }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}/read`,
+    { method: 'POST', body: JSON.stringify({ read }) },
+  )
+
+export const attachmentUrl = (attachmentId: string) =>
+  `/api/v1/attachments/${encodeURIComponent(attachmentId)}`

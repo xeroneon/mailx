@@ -45,6 +45,8 @@ export type MailAccount = {
   username: string
   /** Server-side secret; never serialized to a client. */
   password: string
+  lastSyncAt: number | null
+  lastSyncError: string | null
   createdAt: number
   updatedAt: number
 }
@@ -129,6 +131,8 @@ type AccountRow = {
   smtp_secure: number
   username: string
   password: string
+  last_sync_at: number | null
+  last_sync_error: string | null
   created_at: number
   updated_at: number
 }
@@ -217,8 +221,45 @@ function toAccount(row: AccountRow): MailAccount {
     smtpSecure: row.smtp_secure === 1,
     username: row.username,
     password: row.password,
+    lastSyncAt: row.last_sync_at,
+    lastSyncError: row.last_sync_error,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  }
+}
+
+export type Attachment = {
+  id: string
+  messageId: string
+  filename: string
+  contentType: string
+  sizeBytes: number
+  contentId: string | null
+  partId: string | null
+  storedPath: string | null
+}
+
+type AttachmentRow = {
+  id: string
+  message_id: string
+  filename: string
+  content_type: string
+  size_bytes: number
+  content_id: string | null
+  part_id: string | null
+  stored_path: string | null
+}
+
+function toAttachment(row: AttachmentRow): Attachment {
+  return {
+    id: row.id,
+    messageId: row.message_id,
+    filename: row.filename,
+    contentType: row.content_type,
+    sizeBytes: row.size_bytes,
+    contentId: row.content_id,
+    partId: row.part_id,
+    storedPath: row.stored_path,
   }
 }
 
@@ -447,6 +488,88 @@ export function listAccountsForUser(db: Db, userId: string): MailAccount[] {
   return rows.map(toAccount)
 }
 
+/** Server-internal: resolve an account by id without a user filter (sync engine only). */
+export function getAccount(db: Db, accountId: string): MailAccount | undefined {
+  const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId) as
+    | AccountRow
+    | undefined
+  return row ? toAccount(row) : undefined
+}
+
+/** Server-internal: every connected account across users (sync scheduler only). */
+export function listAllAccounts(db: Db): MailAccount[] {
+  const rows = db.prepare('SELECT * FROM accounts ORDER BY created_at ASC').all() as AccountRow[]
+  return rows.map(toAccount)
+}
+
+export function findAccountByEmailForUser(
+  db: Db,
+  userId: string,
+  email: string,
+): MailAccount | undefined {
+  const row = db
+    .prepare('SELECT * FROM accounts WHERE user_id = ? AND email = ?')
+    .get(userId, email) as AccountRow | undefined
+  return row ? toAccount(row) : undefined
+}
+
+export function updateAccountCredentials(
+  db: Db,
+  accountId: string,
+  input: {
+    displayName?: string
+    imapHost?: string
+    imapPort?: number
+    imapSecure?: boolean
+    smtpHost?: string
+    smtpPort?: number
+    smtpSecure?: boolean
+    username?: string
+    password?: string
+    now: number
+  },
+): void {
+  const current = getAccount(db, accountId)
+  if (!current) return
+  db.prepare(
+    `UPDATE accounts SET
+       display_name = @displayName,
+       imap_host = @imapHost, imap_port = @imapPort, imap_secure = @imapSecure,
+       smtp_host = @smtpHost, smtp_port = @smtpPort, smtp_secure = @smtpSecure,
+       username = @username, password = @password, updated_at = @now
+     WHERE id = @id`,
+  ).run({
+    id: accountId,
+    displayName: input.displayName ?? current.displayName,
+    imapHost: input.imapHost ?? current.imapHost,
+    imapPort: input.imapPort ?? current.imapPort,
+    imapSecure: (input.imapSecure ?? current.imapSecure) ? 1 : 0,
+    smtpHost: input.smtpHost ?? current.smtpHost,
+    smtpPort: input.smtpPort ?? current.smtpPort,
+    smtpSecure: (input.smtpSecure ?? current.smtpSecure) ? 1 : 0,
+    username: input.username ?? current.username,
+    password: input.password ?? current.password,
+    now: input.now,
+  })
+}
+
+export function setAccountSyncState(
+  db: Db,
+  accountId: string,
+  input: { lastSyncAt?: number | null; lastSyncError?: string | null },
+): void {
+  db.prepare(
+    `UPDATE accounts SET
+       last_sync_at = COALESCE(@lastSyncAt, last_sync_at),
+       last_sync_error = @lastSyncError
+     WHERE id = @id`,
+  ).run({
+    id: accountId,
+    lastSyncAt: input.lastSyncAt ?? null,
+    lastSyncError: input.lastSyncError ?? null,
+  })
+}
+
 // ── Folders ──────────────────────────────────────────────────────────────────
 export function upsertFolder(
   db: Db,
@@ -509,6 +632,80 @@ export function listFolders(db: Db, accountId: string): Folder[] {
     .prepare('SELECT * FROM folders WHERE account_id = ? ORDER BY sort_order ASC, name ASC')
     .all(accountId) as FolderRow[]
   return rows.map(toFolder)
+}
+
+export function getFolderById(db: Db, folderId: string): Folder | undefined {
+  const row = db.prepare('SELECT * FROM folders WHERE id = ?').get(folderId) as
+    | FolderRow
+    | undefined
+  return row ? toFolder(row) : undefined
+}
+
+/** Resolve a folder that belongs to one of the user's accounts (authorization). */
+export function getFolderForUser(db: Db, folderId: string, userId: string): Folder | undefined {
+  const row = db
+    .prepare(
+      `SELECT f.* FROM folders f
+       JOIN accounts a ON a.id = f.account_id
+       WHERE f.id = ? AND a.user_id = ?`,
+    )
+    .get(folderId, userId) as FolderRow | undefined
+  return row ? toFolder(row) : undefined
+}
+
+export function updateFolderCounts(
+  db: Db,
+  folderId: string,
+  input: { unreadCount: number; totalCount: number },
+): void {
+  db.prepare('UPDATE folders SET unread_count = ?, total_count = ? WHERE id = ?').run(
+    input.unreadCount,
+    input.totalCount,
+    folderId,
+  )
+}
+
+export function updateFolderSyncState(
+  db: Db,
+  folderId: string,
+  input: {
+    uidValidity: number | null
+    uidNext: number | null
+    unreadCount: number
+    totalCount: number
+    lastSyncedAt: number
+  },
+): void {
+  db.prepare(
+    `UPDATE folders SET
+       uid_validity = ?, uid_next = ?, unread_count = ?, total_count = ?, last_synced_at = ?
+     WHERE id = ?`,
+  ).run(
+    input.uidValidity,
+    input.uidNext,
+    input.unreadCount,
+    input.totalCount,
+    input.lastSyncedAt,
+    folderId,
+  )
+}
+
+/** Drop a folder's cached messages (UIDVALIDITY reset) including FTS rows. */
+export function clearFolderMessages(db: Db, folderId: string): void {
+  const tx = db.transaction(() => {
+    db.prepare(
+      `DELETE FROM mail_fts WHERE message_id IN (SELECT id FROM messages WHERE folder_id = ?)`,
+    ).run(folderId)
+    db.prepare('DELETE FROM messages WHERE folder_id = ?').run(folderId)
+  })
+  tx()
+}
+
+export function countMessages(db: Db, folderId: string): number {
+  const row = db
+    .prepare('SELECT COUNT(*) AS n FROM messages WHERE folder_id = ?')
+    .get(folderId) as { n: number }
+  return row.n
 }
 
 // ── Messages + FTS ───────────────────────────────────────────────────────────
@@ -670,4 +867,144 @@ export function getMessageForUser(db: Db, messageId: string, userId: string): Me
     )
     .get(messageId, userId) as MessageRow | undefined
   return row ? toMessage(row) : undefined
+}
+
+export function getMessageById(db: Db, messageId: string): Message | undefined {
+  const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId) as
+    | MessageRow
+    | undefined
+  return row ? toMessage(row) : undefined
+}
+
+function reindexMessage(db: Db, messageId: string): void {
+  const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId) as
+    | MessageRow
+    | undefined
+  if (!row) return
+  const message = toMessage(row)
+  db.prepare('DELETE FROM mail_fts WHERE message_id = ?').run(message.id)
+  db.prepare(
+    `INSERT INTO mail_fts (message_id, user_id, subject, from_text, to_text, snippet, body_text)
+     SELECT @messageId, a.user_id, @subject, @fromText, @toText, @snippet, @bodyText
+     FROM accounts a WHERE a.id = @accountId`,
+  ).run({
+    messageId: message.id,
+    accountId: message.accountId,
+    subject: message.subject,
+    fromText: message.from.map((a) => `${a.name} ${a.email}`).join(' '),
+    toText: message.to.map((a) => `${a.name} ${a.email}`).join(' '),
+    snippet: message.snippet,
+    bodyText: message.bodyText ?? '',
+  })
+}
+
+/** Cache a fetched body on the message row and refresh its FTS entry. */
+export function updateMessageBody(
+  db: Db,
+  messageId: string,
+  input: {
+    bodyText: string | null
+    bodyHtml: string | null
+    snippet: string
+    hasAttachments: boolean
+    fetchedAt: number
+  },
+): Message | undefined {
+  const tx = db.transaction(() => {
+    db.prepare(
+      `UPDATE messages SET
+         body_text = @bodyText,
+         body_html = @bodyHtml,
+         snippet = @snippet,
+         has_attachments = @hasAttachments,
+         fetched_body_at = @fetchedAt,
+         updated_at = @fetchedAt
+       WHERE id = @id`,
+    ).run({
+      id: messageId,
+      bodyText: input.bodyText,
+      bodyHtml: input.bodyHtml,
+      snippet: input.snippet,
+      hasAttachments: input.hasAttachments ? 1 : 0,
+      fetchedAt: input.fetchedAt,
+    })
+    reindexMessage(db, messageId)
+  })
+  tx()
+  return getMessageById(db, messageId)
+}
+
+/** Update the read flag locally and mirror it in flags_json. */
+export function updateMessageSeen(db: Db, messageId: string, seen: boolean, nowMs: number): void {
+  const message = getMessageById(db, messageId)
+  if (!message) return
+  const nextFlags = message.flags.filter((f) => f.toLowerCase() !== '\\seen')
+  if (seen) nextFlags.push('\\Seen')
+  db.prepare('UPDATE messages SET seen = ?, flags_json = ?, updated_at = ? WHERE id = ?').run(
+    seen ? 1 : 0,
+    JSON.stringify(nextFlags),
+    nowMs,
+    messageId,
+  )
+}
+
+export function listAttachmentsForMessage(db: Db, messageId: string): Attachment[] {
+  const rows = db
+    .prepare('SELECT * FROM attachments WHERE message_id = ? ORDER BY rowid ASC')
+    .all(messageId) as AttachmentRow[]
+  return rows.map(toAttachment)
+}
+
+export function replaceAttachments(
+  db: Db,
+  messageId: string,
+  input: Array<{
+    id: string
+    filename: string
+    contentType: string
+    sizeBytes: number
+    contentId: string | null
+    partId: string | null
+    storedPath: string | null
+  }>,
+): void {
+  const tx = db.transaction(() => {
+    db.prepare('DELETE FROM attachments WHERE message_id = ?').run(messageId)
+    const insert = db.prepare(
+      `INSERT INTO attachments
+         (id, message_id, filename, content_type, size_bytes, content_id, part_id, stored_path)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    for (const att of input) {
+      insert.run(
+        att.id,
+        messageId,
+        att.filename,
+        att.contentType,
+        att.sizeBytes,
+        att.contentId,
+        att.partId,
+        att.storedPath,
+      )
+    }
+  })
+  tx()
+}
+
+/** Resolve an attachment only if its message belongs to one of the user's accounts. */
+export function getAttachmentForUser(
+  db: Db,
+  attachmentId: string,
+  userId: string,
+): { attachment: Attachment; messageId: string } | undefined {
+  const row = db
+    .prepare(
+      `SELECT att.* FROM attachments att
+       JOIN messages m ON m.id = att.message_id
+       JOIN accounts a ON a.id = m.account_id
+       WHERE att.id = ? AND a.user_id = ?`,
+    )
+    .get(attachmentId, userId) as AttachmentRow | undefined
+  if (!row) return undefined
+  return { attachment: toAttachment(row), messageId: row.message_id }
 }

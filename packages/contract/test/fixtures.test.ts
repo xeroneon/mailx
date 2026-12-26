@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import {
+  accountsResponseSchema,
+  accountResponseSchema,
   apiErrorEnvelopeSchema,
   authResponseSchema,
   foldersResponseSchema,
@@ -11,6 +13,7 @@ import {
   meResponseSchema,
   messageResponseSchema,
   messagesResponseSchema,
+  syncResponseSchema,
 } from '../src/schemas.ts'
 
 const fixture = (name: string): unknown =>
@@ -23,6 +26,9 @@ const cases: Array<[string, z.ZodType]> = [
   ['me', meResponseSchema],
   ['logout', logoutResponseSchema],
   ['error', apiErrorEnvelopeSchema],
+  ['account', accountResponseSchema],
+  ['accounts', accountsResponseSchema],
+  ['sync', syncResponseSchema],
   ['folders', foldersResponseSchema],
   ['messages', messagesResponseSchema],
   ['message', messageResponseSchema],

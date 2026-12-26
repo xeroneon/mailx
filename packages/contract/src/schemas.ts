@@ -131,6 +131,7 @@ export const mailFolderSchema = z.object({
   specialUse: z.string().nullable(),
   unreadCount: z.number().int().nonnegative(),
   totalCount: z.number().int().nonnegative(),
+  lastSyncedAt: isoTimestampSchema.nullable(),
 })
 
 export const mailAccountSchema = z.object({
@@ -142,7 +143,19 @@ export const mailAccountSchema = z.object({
   imapPort: z.number().int(),
   smtpHost: z.string(),
   smtpPort: z.number().int(),
+  lastSyncAt: isoTimestampSchema.nullable(),
+  lastSyncError: z.string().nullable(),
   createdAt: isoTimestampSchema,
+})
+
+export const connectAccountRequestSchema = z.object({
+  email: z.string().min(3).max(254),
+  password: z.string().min(1).max(200),
+  displayName: z.string().max(80).optional(),
+})
+
+export const readMessageRequestSchema = z.object({
+  read: z.boolean().optional(),
 })
 
 export const attachmentSchema = z.object({
@@ -179,6 +192,7 @@ export const messageDetailSchema = messageSummarySchema.extend({
 
 // ── Mail responses (M1+) ─────────────────────────────────────────────────────
 export const accountResponseSchema = okEnvelope(z.object({ account: mailAccountSchema }))
+export const accountsResponseSchema = okEnvelope(z.object({ accounts: z.array(mailAccountSchema) }))
 export const foldersResponseSchema = okEnvelope(z.object({ folders: z.array(mailFolderSchema) }))
 export const messagesResponseSchema = okEnvelope(
   z.object({
@@ -187,6 +201,9 @@ export const messagesResponseSchema = okEnvelope(
   }),
 )
 export const messageResponseSchema = okEnvelope(z.object({ message: messageDetailSchema }))
+export const syncResponseSchema = okEnvelope(
+  z.object({ started: z.boolean(), syncing: z.boolean() }),
+)
 
 // ── Inferred types (shared by API, web and tests) ────────────────────────────
 export type HealthData = z.infer<typeof healthDataSchema>
@@ -197,6 +214,7 @@ export type MeData = z.infer<typeof meDataSchema>
 export type FolderRole = z.infer<typeof folderRoleSchema>
 export type MailFolder = z.infer<typeof mailFolderSchema>
 export type MailAccount = z.infer<typeof mailAccountSchema>
+export type ConnectAccountInput = z.infer<typeof connectAccountRequestSchema>
 export type MessageSummary = z.infer<typeof messageSummarySchema>
 export type MessageDetail = z.infer<typeof messageDetailSchema>
 export type Attachment = z.infer<typeof attachmentSchema>

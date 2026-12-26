@@ -9,7 +9,8 @@
       "delimiter": "/",
       "specialUse": "\\Inbox",
       "unreadCount": 4,
-      "totalCount": 128
+      "totalCount": 128,
+      "lastSyncedAt": "2026-12-25T20:10:00.000Z"
     }
   }
 }

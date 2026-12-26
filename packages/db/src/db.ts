@@ -15,6 +15,10 @@ export function openDatabase(path: string): Db {
 /** Apply the idempotent boot DDL. Safe on every startup and against existing rows. */
 export function bootstrap(db: Db): void {
   for (const sql of SCHEMA_SQL) db.exec(sql)
+  // Additive column migrations for databases created by earlier milestones.
+  ensureColumn(db, 'accounts', 'last_sync_at', 'INTEGER')
+  ensureColumn(db, 'accounts', 'last_sync_error', 'TEXT')
+  ensureColumn(db, 'attachments', 'stored_path', 'TEXT')
 }
 
 /** Additive column migration helper for databases created by earlier milestones. */

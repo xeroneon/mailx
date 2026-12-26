@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,27 +30,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.mailx.domain.AuthRules
+import dev.xeroneon.mailx.ui.MailXController
 import dev.xeroneon.mailx.ui.components.LogoMark
 import dev.xeroneon.mailx.ui.components.MxTextField
 import dev.xeroneon.mailx.ui.components.PillButton
 import dev.xeroneon.mailx.ui.theme.LocalMx
+import kotlinx.coroutines.launch
 
 @Composable
-fun AuthScreen(
-    initialOrigin: String,
-    initialEmail: String,
-    busy: Boolean,
-    error: String?,
-    onSubmit: (origin: String, email: String, password: String) -> Unit,
-) {
+fun AuthScreen(controller: MailXController) {
     val colors = LocalMx.current
-    var origin by rememberSaveable { mutableStateOf(initialOrigin) }
-    var email by rememberSaveable { mutableStateOf(initialEmail) }
+    val scope = rememberCoroutineScope()
+    var origin by rememberSaveable { mutableStateOf(controller.origin) }
+    var email by rememberSaveable { mutableStateOf(controller.initialEmail) }
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
+        if (controller.busy) return
         val normalizedOrigin = AuthRules.normalizeOrigin(origin)
         if (normalizedOrigin == null) {
             localError = "Enter a valid server URL, like ${AuthRules.DEFAULT_ORIGIN}"
@@ -61,7 +60,9 @@ fun AuthScreen(
             return
         }
         localError = null
-        onSubmit(normalizedOrigin, email.trim(), password)
+        scope.launch {
+            controller.signIn(normalizedOrigin, email.trim(), password)
+        }
     }
 
     Box(
@@ -100,7 +101,7 @@ fun AuthScreen(
                 value = origin,
                 onValueChange = { origin = it },
                 label = "Server URL",
-                enabled = !busy,
+                enabled = !controller.busy,
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Next,
             )
@@ -109,7 +110,7 @@ fun AuthScreen(
                 value = email,
                 onValueChange = { email = it },
                 label = "Email",
-                enabled = !busy,
+                enabled = !controller.busy,
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
             )
@@ -118,16 +119,16 @@ fun AuthScreen(
                 value = password,
                 onValueChange = { password = it },
                 label = "Password",
-                enabled = !busy,
+                enabled = !controller.busy,
                 password = true,
                 passwordVisible = showPassword,
                 onTogglePassword = { showPassword = !showPassword },
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
-                onImeAction = { if (!busy) submit() },
+                onImeAction = { submit() },
             )
 
-            val message = localError ?: error
+            val message = localError ?: controller.error
             if (message != null) {
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -140,10 +141,10 @@ fun AuthScreen(
 
             Spacer(Modifier.height(16.dp))
             PillButton(
-                label = if (busy) "Signing in…" else "Sign in",
-                onClick = { if (!busy) submit() },
-                enabled = !busy,
-                loading = busy,
+                label = if (controller.busy) "Signing in…" else "Sign in",
+                onClick = { submit() },
+                enabled = !controller.busy,
+                loading = controller.busy,
             )
             Spacer(Modifier.height(14.dp))
             Text(

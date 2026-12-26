@@ -1,0 +1,268 @@
+package dev.xeroneon.mailx.ui
+
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.xeroneon.mailx.MailXApplication
+import dev.xeroneon.mailx.data.AccountDto
+import dev.xeroneon.mailx.data.ApiResult
+import dev.xeroneon.mailx.data.FolderDto
+import dev.xeroneon.mailx.data.MeData
+import dev.xeroneon.mailx.data.MessageDetailDto
+import dev.xeroneon.mailx.data.MessageSummaryDto
+import dev.xeroneon.mailx.domain.AuthRules
+import kotlinx.coroutines.delay
+
+enum class Boot { Checking, SignedOut, SignedIn }
+
+/**
+ * State holder for the native app: session → connected Zoho account → folders →
+ * message list → open message. All UI state lives here so tab/rotation
+ * recreation doesn't lose the open folder or message.
+ */
+class MailXController(private val app: MailXApplication) {
+    var boot by mutableStateOf(Boot.Checking)
+        private set
+    var me by mutableStateOf<MeData?>(null)
+        private set
+    var account by mutableStateOf<AccountDto?>(null)
+        private set
+    var folders by mutableStateOf<List<FolderDto>>(emptyList())
+        private set
+    var selectedFolderId by mutableStateOf<String?>(null)
+        private set
+    var messages by mutableStateOf<List<MessageSummaryDto>>(emptyList())
+        private set
+    var messagesTotal by mutableStateOf(0)
+        private set
+    var selectedMessage by mutableStateOf<MessageDetailDto?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var openingMessage by mutableStateOf(false)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    val origin: String
+        get() = app.prefs.origin() ?: AuthRules.DEFAULT_ORIGIN
+    val initialEmail: String
+        get() = app.prefs.email().orEmpty()
+
+    val currentFolder: FolderDto?
+        get() = folders.firstOrNull { it.id == selectedFolderId }
+
+    private fun token(): String? = app.tokens.readToken()
+
+    fun clearError() {
+        error = null
+    }
+
+    suspend fun start() {
+        boot = Boot.Checking
+        val savedOrigin = app.prefs.origin()
+        val savedToken = token()
+        if (savedOrigin != null && savedToken != null) {
+            when (val res = app.api.me(savedOrigin, savedToken)) {
+                is ApiResult.Ok -> {
+                    me = res.value
+                    boot = Boot.SignedIn
+                    loadAccounts()
+                }
+                is ApiResult.Err -> {
+                    app.tokens.clear()
+                    boot = Boot.SignedOut
+                }
+            }
+        } else {
+            boot = Boot.SignedOut
+        }
+    }
+
+    suspend fun signIn(origin: String, email: String, password: String) {
+        if (busy) return
+        busy = true
+        error = null
+        val deviceName = AuthRules.deviceName(Build.MANUFACTURER, Build.MODEL)
+        when (val res = app.api.login(origin, email, password, deviceName)) {
+            is ApiResult.Ok -> {
+                val data = res.value
+                val issued = data.token
+                if (issued == null) {
+                    error = "The server did not return a device token."
+                } else {
+                    app.prefs.saveOrigin(origin)
+                    app.prefs.saveEmail(email)
+                    app.tokens.saveToken(issued)
+                    me = MeData(data.user, data.session)
+                    boot = Boot.SignedIn
+                    loadAccounts()
+                }
+            }
+            is ApiResult.Err -> error = res.message
+        }
+        busy = false
+    }
+
+    suspend fun signOut() {
+        if (busy) return
+        busy = true
+        val t = token()
+        if (t != null) app.api.logout(origin, t)
+        app.tokens.clear()
+        me = null
+        account = null
+        folders = emptyList()
+        selectedFolderId = null
+        messages = emptyList()
+        messagesTotal = 0
+        selectedMessage = null
+        error = null
+        boot = Boot.SignedOut
+        busy = false
+    }
+
+    private suspend fun loadAccounts() {
+        val o = origin
+        val t = token() ?: return
+        when (val res = app.api.accounts(o, t)) {
+            is ApiResult.Ok -> {
+                account = res.value.accounts.firstOrNull()
+                if (account == null) {
+                    folders = emptyList()
+                    selectedFolderId = null
+                    messages = emptyList()
+                    messagesTotal = 0
+                } else {
+                    loadFolders()
+                }
+            }
+            is ApiResult.Err -> error = res.message
+        }
+    }
+
+    suspend fun connectZoho(email: String, password: String) {
+        if (busy) return
+        busy = true
+        error = null
+        val o = origin
+        val t = token()
+        if (t == null) {
+            error = "You are not signed in."
+            busy = false
+            return
+        }
+        when (val res = app.api.connectAccount(o, t, email, password)) {
+            is ApiResult.Ok -> {
+                account = res.value.account
+                busy = false
+                loadFolders()
+            }
+            is ApiResult.Err -> {
+                error = res.message
+                busy = false
+            }
+        }
+    }
+
+    suspend fun loadFolders() {
+        val o = origin
+        val t = token() ?: return
+        val acc = account ?: return
+        when (val res = app.api.folders(o, t, acc.id)) {
+            is ApiResult.Ok -> {
+                folders = res.value.folders
+                val existing = selectedFolderId?.takeIf { id -> folders.any { it.id == id } }
+                val next = existing
+                    ?: folders.firstOrNull { it.role == "inbox" }?.id
+                    ?: folders.firstOrNull()?.id
+                selectedFolderId = next
+                if (next != null) loadMessages()
+            }
+            is ApiResult.Err -> error = res.message
+        }
+    }
+
+    suspend fun loadMessages() {
+        val o = origin
+        val t = token() ?: return
+        val folderId = selectedFolderId ?: return
+        when (val res = app.api.messages(o, t, folderId)) {
+            is ApiResult.Ok -> {
+                messages = res.value.items
+                messagesTotal = res.value.total
+            }
+            is ApiResult.Err -> error = res.message
+        }
+    }
+
+    suspend fun selectFolder(id: String) {
+        if (id == selectedFolderId) return
+        selectedFolderId = id
+        selectedMessage = null
+        messages = emptyList()
+        messagesTotal = 0
+        error = null
+        loadMessages()
+    }
+
+    suspend fun openMessage(id: String) {
+        if (openingMessage) return
+        openingMessage = true
+        error = null
+        val o = origin
+        val t = token()
+        if (t == null) {
+            openingMessage = false
+            return
+        }
+        when (val res = app.api.message(o, t, id)) {
+            is ApiResult.Ok -> {
+                var detail = res.value.message
+                if (!detail.seen) {
+                    when (val mark = app.api.markRead(o, t, id, true)) {
+                        is ApiResult.Ok -> detail = mark.value.message
+                        is ApiResult.Err -> Unit
+                    }
+                }
+                selectedMessage = detail
+                if (detail.seen) {
+                    messages = messages.map { if (it.id == id) it.copy(seen = true) else it }
+                    val folderId = selectedFolderId
+                    if (folderId != null) {
+                        folders = folders.map {
+                            if (it.id == folderId && it.unreadCount > 0) {
+                                it.copy(unreadCount = it.unreadCount - 1)
+                            } else {
+                                it
+                            }
+                        }
+                    }
+                }
+            }
+            is ApiResult.Err -> error = res.message
+        }
+        openingMessage = false
+    }
+
+    fun closeMessage() {
+        selectedMessage = null
+    }
+
+    suspend fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        error = null
+        val o = origin
+        val t = token()
+        if (t != null) {
+            account?.let { app.api.syncAccount(o, t, it.id) }
+            delay(1600)
+            loadAccounts()
+        }
+        refreshing = false
+    }
+}

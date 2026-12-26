@@ -6,13 +6,15 @@ Android app (Kotlin/Compose), both backed by a MailX server that talks to
 Zoho over **IMAP + SMTP** and keeps a local indexed mail store so search,
 reading and the phone are fast and not throttled by Zoho.
 
-Status: **M0 foundations** (this commit) — monorepo, contract, core helpers,
-SQLite schema, API auth (cookie + bearer), web auth shell, native Android
-skeleton, Docker stack, logo, docs. Live deploy comes with M1.
+Status: **M1 shipped** — live at `https://mail.xeroneon.dev` on Egghead
+(`192.168.1.108`) docker, native Android v1.0.0 on Forgejo
+`xeroneon/mailx-releases`. M0 (auth, schema, shells) + M1 (Zoho IMAP connect,
+sync engine, folder sidebar, message list + sanitized reader, attachment
+download, web + Android) are live.
 
 Repo: Forgejo `xeroneon/mailx` (+ public GitHub mirror `xeroneon/mailx`,
 AGPL-3.0). Android releases: Forgejo `xeroneon/mailx-releases` (Obtainium).
-Live origin (planned): `https://mail.xeroneon.dev`.
+Live origin: `https://mail.xeroneon.dev`.
 
 ## 1. Locked decisions
 
@@ -160,11 +162,12 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
 
 - One Docker image (root `Dockerfile`), docker-compose with `api`, `web`,
   `caddy` on one origin (`:3300` public container port, API `:3301`).
-- Target host: **Little Garden apps LXC (`192.168.1.111`)** docker (where the
-  `*.xeroneon.dev` public apps run), data bind on the host; Caddy one-origin
-  served through the consolidated `xeroneon-apps` Cloudflare tunnel ingress
-  `mail.xeroneon.dev → http://192.168.1.111:3300` (details in
-  `docs/DEPLOY.md`, written when M1 deploys live).
+- Target host: **Egghead (`192.168.1.108`)** docker (where CalendarX /
+  FinancialsX / Life Dash / BackstockX / DriveX run; host has `/mnt/cache`
+  headroom), data bind `/mnt/user/appdata/mailx/data:/data`; single container
+  `mailx` (`docker/entrypoint.sh` runs API `:3301` + web `:3300`); tunnel
+  ingress `mail.xeroneon.dev → http://192.168.1.108:3300` + proxied CNAME to
+  the `xeroneon-apps` tunnel. Details: `docs/DEPLOY.md`.
 - Env: `MAILX_*` (see `.env.example`).
 
 ## 3. Milestone ladder
@@ -172,8 +175,8 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
 | Milestone | Scope | State |
 |---|---|---|
 | **M0 foundations** | monorepo + contract/core/db/ui; API health + auth (cookie + bearer), SQLite schema incl. mail tables + FTS; web auth shell (login/signup + logged-in placeholder); Android skeleton (login + token store); Docker stack; logo; docs; Forgejo + GitHub + T3 project | **DONE** |
-| **M1 Zoho connect + inbox** | account connect (Zoho IMAP app password, test connection), sync engine + folder mapping, sidebar folders, message list, reader with sanitized HTML + attachments, Android folders/list/reader, live deploy to mail.xeroneon.dev | next |
-| **M2 compose + threading** | compose/reply/forward (SMTP + Sent append), drafts saved over IMAP, In-Reply-To/References threading, conversation view, Android compose with share-target? | |
+| **M1 Zoho connect + inbox** | account connect (Zoho IMAP app password, test connection), sync engine + folder mapping, sidebar folders, message list, reader with sanitized HTML + attachments, Android folders/list/reader, live deploy to mail.xeroneon.dev | **DONE** |
+| **M2 compose + threading** | compose/reply/forward (SMTP + Sent append), drafts saved over IMAP, In-Reply-To/References threading, conversation view, Android compose with share-target? | next |
 | **M3 search + organization** | FTS search UI + operators (from:, subject:, has:attachment, is:unread, folder:), flags (read/star/flag), move/delete/archive, bulk actions, attachments download, Android search/filters | |
 | **M4 notifications** | UnifiedPush (ntfy gateway) new-mail push, Android connector + channel + tap-to-open, unread badges, quiet hours | |
 | **M5 polish** | PWA/offline, contacts autocomplete from history, signatures/settings, multiple accounts, keyboard shortcuts (j/k/c/r/e), dark/light + mobile responsive pass | |

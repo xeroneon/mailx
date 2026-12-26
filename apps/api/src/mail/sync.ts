@@ -1,0 +1,225 @@
+import {
+  compareFolders,
+  folderRole,
+  isSeenFlags,
+  newId,
+  threadRootKey,
+} from '@mailx/core'
+import {
+  clearFolderMessages,
+  getAccount,
+  insertMessage,
+  listAllAccounts,
+  listFolders,
+  setAccountSyncState,
+  updateFolderSyncState,
+  upsertFolder,
+  type Db,
+} from '@mailx/db'
+import { credentialsFromAccount, type MailGateway } from './types.ts'
+
+export type SyncLog = (fields: Record<string, unknown>, message: string) => void
+
+export type SyncEngineOptions = {
+  db: Db
+  gateway: MailGateway
+  now?: () => number
+  initialLimit?: number
+  log?: SyncLog
+}
+
+/**
+ * Incremental IMAP sync (docs/PLAN.md "Sync engine"):
+ * 1. LIST + STATUS every folder → upsert folders with role/counters/UID state.
+ * 2. Per folder fetch envelopes by UID range from UIDNEXT (newest `initialLimit`
+ *    on first sync; reset cached messages on UIDVALIDITY change).
+ * 3. Insert envelopes into SQLite + FTS; advance the folder cursor.
+ * Runs one account at a time; a failed account records last_sync_error and
+ * never throws out of the timer.
+ */
+export class SyncEngine {
+  private readonly db: Db
+  private readonly gateway: MailGateway
+  private readonly now: () => number
+  private readonly initialLimit: number
+  private readonly log: SyncLog
+  private readonly inFlight = new Map<string, Promise<void>>()
+  private timer: NodeJS.Timeout | null = null
+
+  constructor(opts: SyncEngineOptions) {
+    this.db = opts.db
+    this.gateway = opts.gateway
+    this.now = opts.now ?? (() => Date.now())
+    this.initialLimit = Math.max(1, opts.initialLimit ?? 120)
+    this.log = opts.log ?? (() => undefined)
+  }
+
+  /** Kick off the periodic timer (full sync now, then every `intervalMs`). */
+  start(intervalMs: number): void {
+    if (this.timer) return
+    void this.syncAll()
+    this.timer = setInterval(() => void this.syncAll(), Math.max(15_000, intervalMs))
+    this.timer.unref()
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+  }
+
+  isSyncing(accountId: string): boolean {
+    return this.inFlight.has(accountId)
+  }
+
+  /** Sync every connected account (concurrently across accounts). */
+  async syncAll(): Promise<void> {
+    const accounts = listAllAccounts(this.db)
+    await Promise.all(
+      accounts.map((account) =>
+        this.syncAccount(account.id).catch((err) => {
+          this.log({ err, accountId: account.id }, 'mail sync sweep failed')
+        }),
+      ),
+    )
+  }
+
+  /** Trigger a sync for one account; concurrent callers share the same run. */
+  syncAccount(accountId: string): Promise<void> {
+    const existing = this.inFlight.get(accountId)
+    if (existing) return existing
+    const run = this.runSync(accountId).finally(() => {
+      this.inFlight.delete(accountId)
+    })
+    this.inFlight.set(accountId, run)
+    return run
+  }
+
+  private async runSync(accountId: string): Promise<void> {
+    const account = getAccount(this.db, accountId)
+    if (!account) return
+    const creds = credentialsFromAccount(account)
+    try {
+      const remoteFolders = await this.gateway.listFolders(creds)
+      const mapped = remoteFolders
+        .map((remote) => ({ remote, role: folderRole(remote.name, remote.specialUse) }))
+        .sort((a, b) =>
+          compareFolders(
+            { role: a.role, name: a.remote.name },
+            { role: b.role, name: b.remote.name },
+          ),
+        )
+
+      const existingByPath = new Map(listFolders(this.db, accountId).map((f) => [f.path, f]))
+      const seenPaths = new Set<string>()
+      const syncedAt = this.now()
+
+      for (let index = 0; index < mapped.length; index += 1) {
+        const entry = mapped[index]
+        if (!entry) continue
+        const { remote, role } = entry
+        const previous = existingByPath.get(remote.path)
+        seenPaths.add(remote.path)
+
+        const uidValidityChanged =
+          previous != null &&
+          previous.uidValidity !== null &&
+          remote.uidValidity !== null &&
+          previous.uidValidity !== remote.uidValidity
+        if (uidValidityChanged && previous) {
+          clearFolderMessages(this.db, previous.id)
+        }
+
+        const folder = upsertFolder(this.db, {
+          id: previous?.id ?? newId('fld'),
+          accountId,
+          name: remote.name,
+          path: remote.path,
+          delimiter: remote.delimiter,
+          role,
+          specialUse: remote.specialUse,
+          uidValidity: remote.uidValidity ?? previous?.uidValidity ?? null,
+          uidNext: uidValidityChanged ? null : (previous?.uidNext ?? null),
+          unreadCount: remote.unreadCount,
+          totalCount: remote.totalCount,
+          sortOrder: index,
+          now: syncedAt,
+        })
+
+        const uidNext = remote.uidNext
+        if (uidNext !== null) {
+          const end = uidNext - 1
+          let start: number | null = null
+          if (folder.uidNext === null) {
+            start = Math.max(1, uidNext - this.initialLimit)
+          } else if (end >= folder.uidNext) {
+            start = folder.uidNext
+          }
+
+          if (start !== null && start <= end) {
+            const envelopes = await this.gateway.fetchEnvelopes(creds, remote.path, start, end)
+            for (const env of envelopes) {
+              const dateMs = env.dateMs ?? env.internalDateMs ?? syncedAt
+              insertMessage(this.db, {
+                id: newId('msg'),
+                accountId,
+                folderId: folder.id,
+                uid: env.uid,
+                messageId: env.messageId,
+                threadId: threadRootKey({
+                  messageId: env.messageId,
+                  inReplyTo: env.inReplyTo,
+                }),
+                inReplyTo: env.inReplyTo,
+                subject: env.subject || '(no subject)',
+                from: env.from,
+                to: env.to,
+                cc: env.cc,
+                dateMs,
+                internalDateMs: env.internalDateMs,
+                sizeBytes: env.sizeBytes,
+                flags: env.flags,
+                seen: isSeenFlags(env.flags),
+                starred: hasFlag(env.flags, '\\Flagged'),
+                flagged: hasFlag(env.flags, '\\Flagged'),
+                answered: hasFlag(env.flags, '\\Answered'),
+                snippet: '',
+                now: syncedAt,
+              })
+            }
+          }
+        }
+
+        updateFolderSyncState(this.db, folder.id, {
+          uidValidity: remote.uidValidity,
+          uidNext: uidNext ?? folder.uidNext,
+          unreadCount: remote.unreadCount,
+          totalCount: remote.totalCount,
+          lastSyncedAt: syncedAt,
+        })
+      }
+
+      // Prune local folders that no longer exist on the server.
+      for (const [path, previous] of existingByPath) {
+        if (!seenPaths.has(path)) clearFolderMessages(this.db, previous.id)
+      }
+
+      setAccountSyncState(this.db, accountId, {
+        lastSyncAt: syncedAt,
+        lastSyncError: null,
+      })
+      this.log({ accountId, folders: mapped.length }, 'mail sync complete')
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Sync failed.'
+      setAccountSyncState(this.db, accountId, {
+        lastSyncAt: this.now(),
+        lastSyncError: message.slice(0, 300),
+      })
+      this.log({ accountId, err: message }, 'mail sync failed')
+    }
+  }
+}
+
+function hasFlag(flags: readonly string[], target: string): boolean {
+  const wanted = target.toLowerCase()
+  return flags.some((flag) => flag.trim().toLowerCase() === wanted)
+}

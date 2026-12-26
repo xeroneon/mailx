@@ -30,3 +30,17 @@ export function formatShortDate(ms: number, nowMs: number = Date.now()): string 
   }
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
+
+/** "just now" / "5m ago" / "3h ago" / "2d ago" for sync + relative labels. */
+export function formatRelative(iso: string | null | undefined, nowMs: number = Date.now()): string {
+  if (!iso) return 'never'
+  const then = Date.parse(iso)
+  if (!Number.isFinite(then)) return 'never'
+  const diffMs = Math.max(0, nowMs - then)
+  const minutes = Math.floor(diffMs / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  return `${Math.floor(hours / 24)}d ago`
+}

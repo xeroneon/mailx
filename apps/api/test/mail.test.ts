@@ -1,0 +1,551 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { FastifyInstance } from 'fastify'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { bootstrap, openDatabase, type Db } from '@mailx/db'
+import { buildApp } from '../src/app.ts'
+import { loadConfig } from '../src/config.ts'
+import { SyncEngine } from '../src/mail/sync.ts'
+import type {
+  AccountCredentials,
+  MailGateway,
+  RemoteBody,
+  RemoteEnvelope,
+  RemoteFolder,
+} from '../src/mail/types.ts'
+
+type FakeFolder = RemoteFolder
+type FakeStore = {
+  folders: FakeFolder[]
+  envelopes: Record<string, RemoteEnvelope[]>
+  bodies: Record<string, RemoteBody | null>
+  statusByUid?: Record<string, Map<number, boolean>>
+}
+
+class FakeGateway implements MailGateway {
+  verifyCalls = 0
+  failVerify = false
+  bodyFetches: string[] = []
+  seenCalls: Array<{ path: string; uid: number; seen: boolean }> = []
+  folderCalls = 0
+  envelopeRanges: Array<{ path: string; from: number; to: number }> = []
+  store: FakeStore = { folders: [], envelopes: {}, bodies: {} }
+
+  async verifyLogin(_account: AccountCredentials): Promise<void> {
+    this.verifyCalls += 1
+    if (this.failVerify) throw new Error('AUTHENTICATIONFAILED')
+  }
+
+  async listFolders(_account: AccountCredentials): Promise<RemoteFolder[]> {
+    this.folderCalls += 1
+    return this.store.folders.map((f) => ({ ...f }))
+  }
+
+  async fetchEnvelopes(
+    _account: AccountCredentials,
+    path: string,
+    fromUid: number,
+    toUid: number,
+  ): Promise<RemoteEnvelope[]> {
+    this.envelopeRanges.push({ path, from: fromUid, to: toUid })
+    const list = this.store.envelopes[path] ?? []
+    return list.filter((e) => e.uid >= fromUid && e.uid <= toUid)
+  }
+
+  async fetchBody(
+    _account: AccountCredentials,
+    path: string,
+    uid: number,
+  ): Promise<RemoteBody | null> {
+    this.bodyFetches.push(`${path}:${uid}`)
+    return this.store.bodies[`${path}:${uid}`] ?? null
+  }
+
+  async setSeen(_account: AccountCredentials, path: string, uid: number, seen: boolean) {
+    this.seenCalls.push({ path, uid, seen })
+  }
+}
+
+function env(uid: number, subject: string, overrides: Partial<RemoteEnvelope> = {}): RemoteEnvelope {
+  return {
+    uid,
+    flags: [],
+    sizeBytes: 1000 + uid,
+    internalDateMs: Date.UTC(2026, 11, 20, 10, uid),
+    messageId: `<msg${uid}@example.com>`,
+    inReplyTo: null,
+    subject,
+    from: [{ name: 'Sender', email: `sender${uid}@example.com` }],
+    to: [{ name: 'Xeroneon', email: 'xeroneon@xeroneon.dev' }],
+    cc: [],
+    dateMs: Date.UTC(2026, 11, 20, 10, uid),
+    ...overrides,
+  }
+}
+
+let db: Db
+let app: FastifyInstance
+let gateway: FakeGateway
+let engine: SyncEngine
+let dataDir: string
+let nowMs = Date.UTC(2026, 11, 25, 20, 0, 0)
+let counter = 0
+
+function makeApp() {
+  const config = loadConfig({
+    MAILX_PUBLIC_URL: 'http://localhost:3300',
+    MAILX_ALLOW_SIGNUP: 'true',
+    MAILX_LOG_LEVEL: 'silent',
+    MAILX_DATA_DIR: dataDir,
+  })
+  engine = new SyncEngine({ db, gateway, now: () => nowMs, initialLimit: 50 })
+  app = buildApp({
+    config,
+    db,
+    now: () => nowMs,
+    logger: false,
+    gateway,
+    engine,
+  })
+  return { config, engine }
+}
+
+async function signup(email = 'owner@example.com'): Promise<{ cookie: string }> {
+  counter += 1
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/signup',
+    payload: { email, password: 'long-enough-password', displayName: 'Owner' },
+  })
+  expect(res.statusCode).toBe(201)
+  const raw = res.headers['set-cookie']
+  const value = Array.isArray(raw) ? String(raw[0]) : String(raw ?? '')
+  return { cookie: value.split(';')[0] ?? '' }
+}
+
+async function connect(cookie: string, email = 'xeroneon@xeroneon.dev', password = 'zoho-app-password') {
+  return app.inject({
+    method: 'POST',
+    url: '/api/v1/accounts',
+    headers: { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' },
+    payload: { email, password },
+  })
+}
+
+beforeEach(() => {
+  nowMs = Date.UTC(2026, 11, 25, 20, 0, 0)
+  db = openDatabase(':memory:')
+  bootstrap(db)
+  dataDir = mkdtempSync(join(tmpdir(), 'mailx-api-test-'))
+  gateway = new FakeGateway()
+  gateway.store = {
+    folders: [
+      {
+        path: 'INBOX',
+        name: 'INBOX',
+        delimiter: '/',
+        specialUse: null,
+        uidValidity: 10,
+        uidNext: 4,
+        totalCount: 3,
+        unreadCount: 2,
+      },
+      {
+        path: 'Notification',
+        name: 'Notification',
+        delimiter: '/',
+        specialUse: null,
+        uidValidity: 20,
+        uidNext: 3,
+        totalCount: 2,
+        unreadCount: 0,
+      },
+      {
+        path: 'Sent',
+        name: 'Sent',
+        delimiter: '/',
+        specialUse: null,
+        uidValidity: 30,
+        uidNext: 2,
+        totalCount: 1,
+        unreadCount: 0,
+      },
+    ],
+    envelopes: {
+      INBOX: [
+        env(1, 'Older note', { flags: ['\\Seen'] }),
+        env(2, 'Appointment confirmation'),
+        env(3, 'Latest invoice', { flags: ['\\Seen', '\\Flagged'] }),
+      ],
+      Notification: [env(1, 'Order shipped'), env(2, 'Security alert')],
+      Sent: [env(1, 'Re: hello', { flags: ['\\Seen'] })],
+    },
+    bodies: {
+      'INBOX:2': {
+        text: 'Your appointment is confirmed for Friday at 9:00 AM.',
+        html: '<p>Your appointment is <b>confirmed</b> for Friday.</p>',
+        attachments: [
+          {
+            filename: 'visit-summary.pdf',
+            contentType: 'application/pdf',
+            sizeBytes: 12,
+            content: Buffer.from('%PDF-1.4 test'),
+            contentId: null,
+            partId: null,
+          },
+        ],
+        snippetSource: 'Your appointment is confirmed for Friday at 9:00 AM.',
+      },
+    },
+  }
+  makeApp()
+})
+
+afterEach(async () => {
+  await app?.close()
+  rmSync(dataDir, { recursive: true, force: true })
+})
+
+describe('account connect', () => {
+  it('verifies IMAP login, stores the account without leaking the password, and starts sync', async () => {
+    const { cookie } = await signup()
+    const res = await connect(cookie)
+    expect(res.statusCode).toBe(201)
+    const body = res.json()
+    expect(body.ok).toBe(true)
+    expect(body.data.account.email).toBe('xeroneon@xeroneon.dev')
+    expect(body.data.account.imapHost).toBe('imap.zoho.com')
+    expect(body.data.account.imapPort).toBe(993)
+    expect(body.data.account.smtpHost).toBe('smtp.zoho.com')
+    expect(JSON.stringify(body)).not.toContain('zoho-app-password')
+    expect(JSON.stringify(body)).not.toContain('password')
+    expect(gateway.verifyCalls).toBe(1)
+
+    await engine.syncAccount(body.data.account.id)
+
+    const list = await app.inject({ method: 'GET', url: '/api/v1/accounts', headers: { cookie } })
+    expect(list.statusCode).toBe(200)
+    expect(list.json().data.accounts).toHaveLength(1)
+    expect(JSON.stringify(list.json())).not.toContain('zoho-app-password')
+    expect(list.json().data.accounts[0].lastSyncAt).not.toBeNull()
+  })
+
+  it('rejects a failed IMAP login and invalid input without creating an account', async () => {
+    const { cookie } = await signup()
+    gateway.failVerify = true
+    const bad = await connect(cookie, 'xeroneon@xeroneon.dev', 'wrong-password')
+    expect(bad.statusCode).toBe(400)
+    expect(bad.json().error.message).toMatch(/app-specific password/i)
+    gateway.failVerify = false
+
+    const badEmail = await connect(cookie, 'not-an-email', 'x')
+    expect(badEmail.statusCode).toBe(400)
+
+    const list = await app.inject({ method: 'GET', url: '/api/v1/accounts', headers: { cookie } })
+    expect(list.json().data.accounts).toHaveLength(0)
+  })
+
+  it('updates an existing account instead of duplicating it', async () => {
+    const { cookie } = await signup()
+    const first = await connect(cookie)
+    const second = await connect(cookie, 'xeroneon@xeroneon.dev', 'new-app-password')
+    expect(second.statusCode).toBe(201)
+    const list = await app.inject({ method: 'GET', url: '/api/v1/accounts', headers: { cookie } })
+    expect(list.json().data.accounts).toHaveLength(1)
+    expect(second.json().data.account.id).toBe(first.json().data.account.id)
+  })
+})
+
+describe('sync + read routes', () => {
+  async function setupSynced() {
+    const { cookie } = await signup()
+    const res = await connect(cookie)
+    const accountId = res.json().data.account.id as string
+    await engine.syncAccount(accountId)
+    return { cookie, accountId }
+  }
+
+  it('syncs all Zoho folders with roles/counters and sorted order', async () => {
+    const { cookie, accountId } = await setupSynced()
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/accounts/${accountId}/folders`,
+      headers: { cookie },
+    })
+    expect(res.statusCode).toBe(200)
+    const folders = res.json().data.folders
+    expect(folders.map((f: { path: string }) => f.path)).toEqual(['INBOX', 'Notification', 'Sent'])
+    expect(folders.map((f: { role: string }) => f.role)).toEqual(['inbox', 'notification', 'sent'])
+    expect(folders[0].unreadCount).toBe(2)
+    expect(folders[0].totalCount).toBe(3)
+    expect(folders[0].lastSyncedAt).toBe(new Date(nowMs).toISOString())
+
+    // Initial sync fetched newest UIDs bounded by initialLimit and stored envelopes.
+    const inbox = folders[0]
+    const list = await app.inject({
+      method: 'GET',
+      url: `/api/v1/folders/${inbox.id}/messages`,
+      headers: { cookie },
+    })
+    expect(list.statusCode).toBe(200)
+    const data = list.json().data
+    expect(data.total).toBe(3)
+    expect(data.items.map((m: { subject: string }) => m.subject)).toEqual([
+      'Latest invoice',
+      'Appointment confirmation',
+      'Older note',
+    ])
+    expect(data.items[1].from).toEqual([{ name: 'Sender', email: 'sender2@example.com' }])
+    expect(data.items[0]).toMatchObject({ seen: true, starred: true, hasAttachments: false })
+    expect(data.items[1].seen).toBe(false)
+  })
+
+  it('incrementally fetches only new UIDs and resets on UIDVALIDITY change', async () => {
+    const { cookie, accountId } = await setupSynced()
+    const folders = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/accounts/${accountId}/folders`,
+        headers: { cookie },
+      })
+    ).json().data.folders
+    const inbox = folders[0]
+
+    gateway.envelopeRanges.length = 0
+    gateway.store.folders[0] = {
+      ...(gateway.store.folders[0] as FakeFolder),
+      uidNext: 5,
+      totalCount: 4,
+      unreadCount: 3,
+    }
+    gateway.store.envelopes.INBOX?.push(env(4, 'Brand new mail'))
+    await engine.syncAccount(accountId)
+    expect(gateway.envelopeRanges).toEqual([{ path: 'INBOX', from: 4, to: 4 }])
+
+    let list = await app.inject({
+      method: 'GET',
+      url: `/api/v1/folders/${inbox.id}/messages`,
+      headers: { cookie },
+    })
+    expect(list.json().data.items[0].subject).toBe('Brand new mail')
+    expect(list.json().data.items).toHaveLength(4)
+
+    // UIDVALIDITY change wipes the folder cache and re-seeds newest messages.
+    gateway.store.folders[0] = {
+      ...(gateway.store.folders[0] as FakeFolder),
+      uidValidity: 11,
+      uidNext: 2,
+      totalCount: 1,
+      unreadCount: 1,
+    }
+    gateway.store.envelopes.INBOX = [env(1, 'After mailbox rebuild')]
+    await engine.syncAccount(accountId)
+    list = await app.inject({
+      method: 'GET',
+      url: `/api/v1/folders/${inbox.id}/messages`,
+      headers: { cookie },
+    })
+    expect(list.json().data.items.map((m: { subject: string }) => m.subject)).toEqual([
+      'After mailbox rebuild',
+    ])
+  })
+
+  it('fetches and caches message bodies on first open, sanitizes HTML and serves attachments', async () => {
+    const { cookie, accountId } = await setupSynced()
+    const folders = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/accounts/${accountId}/folders`,
+        headers: { cookie },
+      })
+    ).json().data.folders
+    const messages = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/folders/${folders[0].id}/messages`,
+        headers: { cookie },
+      })
+    ).json().data.items
+    const target = messages.find((m: { subject: string }) => m.subject === 'Appointment confirmation')
+    expect(target.hasAttachments).toBe(false) // envelope-only before open
+
+    const first = await app.inject({
+      method: 'GET',
+      url: `/api/v1/messages/${target.id}`,
+      headers: { cookie },
+    })
+    expect(first.statusCode).toBe(200)
+    const message = first.json().data.message
+    expect(message.bodyText).toContain('appointment is confirmed')
+    expect(message.bodyHtml).toContain('<b>confirmed</b>')
+    expect(message.snippet).toContain('Your appointment is confirmed')
+    expect(message.hasAttachments).toBe(true)
+    expect(message.attachments).toHaveLength(1)
+    expect(gateway.bodyFetches).toEqual(['INBOX:2'])
+
+    // Second open serves from cache — no extra IMAP round trip.
+    const second = await app.inject({
+      method: 'GET',
+      url: `/api/v1/messages/${target.id}`,
+      headers: { cookie },
+    })
+    expect(second.statusCode).toBe(200)
+    expect(gateway.bodyFetches).toEqual(['INBOX:2'])
+
+    const attId = message.attachments[0].id as string
+    const download = await app.inject({
+      method: 'GET',
+      url: `/api/v1/attachments/${attId}`,
+      headers: { cookie },
+    })
+    expect(download.statusCode).toBe(200)
+    expect(download.headers['content-type']).toContain('application/pdf')
+    expect(String(download.headers['content-disposition'])).toContain('attachment;')
+    expect(String(download.headers['content-disposition'])).toContain('visit-summary.pdf')
+    expect(download.headers['x-content-type-options']).toBe('nosniff')
+    expect(download.body).toBe('%PDF-1.4 test')
+  })
+
+  it('marks messages read/unread through the gateway and records sync errors', async () => {
+    const { cookie, accountId } = await setupSynced()
+    const folders = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/accounts/${accountId}/folders`,
+        headers: { cookie },
+      })
+    ).json().data.folders
+    const messages = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/folders/${folders[0].id}/messages`,
+        headers: { cookie },
+      })
+    ).json().data.items
+    const unread = messages.find((m: { seen: boolean }) => !m.seen)
+
+    const mark = await app.inject({
+      method: 'POST',
+      url: `/api/v1/messages/${unread.id}/read`,
+      headers: { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' },
+      payload: { read: true },
+    })
+    expect(mark.statusCode).toBe(200)
+    expect(mark.json().data.message.seen).toBe(true)
+    expect(gateway.seenCalls).toEqual([{ path: 'INBOX', uid: 2, seen: true }])
+
+    // Same state again is a no-op (no extra IMAP flag call).
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/messages/${unread.id}/read`,
+      headers: { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' },
+      payload: { read: true },
+    })
+    expect(gateway.seenCalls).toHaveLength(1)
+
+    const unmark = await app.inject({
+      method: 'POST',
+      url: `/api/v1/messages/${unread.id}/read`,
+      headers: { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' },
+      payload: { read: false },
+    })
+    expect(unmark.json().data.message.seen).toBe(false)
+    expect(gateway.seenCalls[1]).toEqual({ path: 'INBOX', uid: 2, seen: false })
+
+    // A failing folder list records last_sync_error on the account.
+    gateway.listFolders = async () => {
+      throw new Error('IMAP throttled')
+    }
+    nowMs += 60_000
+    await engine.syncAccount(accountId)
+    const accounts = await app.inject({ method: 'GET', url: '/api/v1/accounts', headers: { cookie } })
+    expect(accounts.json().data.accounts[0].lastSyncError).toBe('IMAP throttled')
+    expect(accounts.json().data.accounts[0].lastSyncAt).toBe(new Date(nowMs).toISOString())
+  })
+
+  it('isolates accounts, folders, messages and attachments per user', async () => {
+    const { cookie, accountId } = await setupSynced()
+    const folders = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/accounts/${accountId}/folders`,
+        headers: { cookie },
+      })
+    ).json().data.folders
+    const messages = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/folders/${folders[0].id}/messages`,
+        headers: { cookie },
+      })
+    ).json().data.items
+    const target = messages.find((m: { subject: string }) => m.subject === 'Appointment confirmation')
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/messages/${target.id}`,
+      headers: { cookie },
+    })
+    const attId = detail.json().data.message.attachments[0].id as string
+
+    const other = await signup('other@example.com')
+    const checks: Array<[string, string?]> = [
+      ['GET', `/api/v1/accounts/${accountId}/folders`],
+      ['POST', `/api/v1/accounts/${accountId}/sync`],
+      ['GET', `/api/v1/folders/${folders[0].id}/messages`],
+      ['GET', `/api/v1/messages/${target.id}`],
+      ['GET', `/api/v1/attachments/${attId}`],
+    ]
+    for (const [method, url] of checks) {
+      const res = await app.inject({
+        method: method as 'GET' | 'POST',
+        url: url as string,
+        headers: {
+          cookie: other.cookie,
+          origin: 'http://localhost:3300',
+          host: 'localhost:3300',
+        },
+      })
+      expect(res.statusCode).toBe(404)
+    }
+    const otherAccounts = await app.inject({
+      method: 'GET',
+      url: '/api/v1/accounts',
+      headers: { cookie: other.cookie },
+    })
+    expect(otherAccounts.json().data.accounts).toHaveLength(0)
+  })
+
+  it('requires authentication for every mail route', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/accounts' })
+    expect(res.statusCode).toBe(401)
+    const sync = await app.inject({ method: 'POST', url: '/api/v1/accounts/acc_1/sync' })
+    expect(sync.statusCode).toBe(401)
+  })
+
+  it('returns 404 when the message body vanished from the server', async () => {
+    const { cookie, accountId } = await setupSynced()
+    const folders = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/accounts/${accountId}/folders`,
+        headers: { cookie },
+      })
+    ).json().data.folders
+    const messages = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/folders/${folders[0].id}/messages`,
+        headers: { cookie },
+      })
+    ).json().data.items
+    const target = messages.find((m: { subject: string }) => m.subject === 'Older note')
+    gateway.store.bodies['INBOX:1'] = null
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/messages/${target.id}`,
+      headers: { cookie },
+    })
+    expect(res.statusCode).toBe(404)
+  })
+})

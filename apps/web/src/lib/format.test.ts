@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatShortDate, initialsFromName } from './format'
+import { formatBytes, formatRelative, formatShortDate, initialsFromName } from './format'
 
 describe('format helpers', () => {
   it('formats byte sizes', () => {
@@ -21,5 +21,14 @@ describe('format helpers', () => {
     const sameDay = new Date('2026-12-25T10:00:00Z').getTime()
     const otherDay = new Date('2026-12-20T10:00:00Z').getTime()
     expect(formatShortDate(sameDay, now)).not.toBe(formatShortDate(otherDay, now))
+  })
+
+  it('formats relative sync times', () => {
+    const now = Date.UTC(2026, 11, 25, 20, 0, 0)
+    expect(formatRelative(null, now)).toBe('never')
+    expect(formatRelative(new Date(now - 10_000).toISOString(), now)).toBe('just now')
+    expect(formatRelative(new Date(now - 5 * 60_000).toISOString(), now)).toBe('5m ago')
+    expect(formatRelative(new Date(now - 3 * 3600_000).toISOString(), now)).toBe('3h ago')
+    expect(formatRelative(new Date(now - 2 * 86400_000).toISOString(), now)).toBe('2d ago')
   })
 })
