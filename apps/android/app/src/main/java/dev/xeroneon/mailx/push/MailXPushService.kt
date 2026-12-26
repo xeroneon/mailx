@@ -139,7 +139,13 @@ class MailXPushService : PushService() {
         /** Ask the UnifiedPush distributor to register this app instance. */
         fun registerWithDistributor(context: Context) {
             runCatching {
-                UnifiedPush.registerApp(context, MailXApplication.PUSH_INSTANCE)
+                UnifiedPush.tryUseCurrentOrDefaultDistributor(context) { ok ->
+                    if (ok) {
+                        UnifiedPush.registerApp(context, MailXApplication.PUSH_INSTANCE)
+                    } else {
+                        Log.w(TAG, "No UnifiedPush distributor available (install/configure ntfy)")
+                    }
+                }
             }.onFailure { Log.w(TAG, "UnifiedPush register failed", it) }
         }
 
