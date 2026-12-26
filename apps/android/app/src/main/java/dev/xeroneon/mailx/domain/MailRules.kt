@@ -73,4 +73,24 @@ object MailRules {
             else -> ""
         }
     }
+
+    /**
+     * Closing the composer auto-saves only when there is something to keep:
+     * an unchanged existing draft or a completely empty composer just closes.
+     */
+    fun shouldSaveDraftOnClose(
+        existingDraft: Boolean,
+        originalTo: String,
+        originalCc: String,
+        originalSubject: String,
+        originalText: String,
+        to: String,
+        cc: String,
+        subject: String,
+        text: String,
+    ): Boolean {
+        val hasContent = to.isNotBlank() || cc.isNotBlank() || subject.isNotBlank() || text.isNotBlank()
+        val changed = to != originalTo || cc != originalCc || subject != originalSubject || text != originalText
+        return hasContent && !(existingDraft && !changed)
+    }
 }

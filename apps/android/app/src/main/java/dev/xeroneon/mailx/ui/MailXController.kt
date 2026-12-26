@@ -15,6 +15,7 @@ import dev.xeroneon.mailx.data.MessageSummaryDto
 import dev.xeroneon.mailx.data.SaveDraftRequest
 import dev.xeroneon.mailx.data.SendMessageRequest
 import dev.xeroneon.mailx.domain.AuthRules
+import dev.xeroneon.mailx.domain.MailRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -188,8 +189,29 @@ class MailXController(private val app: MailXApplication) {
         )
     }
 
-    fun saveDraftAsync(draft: ComposeDraft) {
-        if (savingDraft) return
+    /**
+     * Closing the composer saves the draft automatically when there is
+     * content or an existing draft was changed. Empty composers just close.
+     * On save failure the composer stays open with the error so nothing is lost.
+     */
+    fun dismissComposerAsync(original: ComposeDraft, current: ComposeDraft) {
+        if (sending || savingDraft) return
+        val shouldSave = MailRules.shouldSaveDraftOnClose(
+            existingDraft = original.draftMessageId != null,
+            originalTo = original.to,
+            originalCc = original.cc,
+            originalSubject = original.subject,
+            originalText = original.text,
+            to = current.to,
+            cc = current.cc,
+            subject = current.subject,
+            text = current.text,
+        )
+        if (!shouldSave) {
+            error = null
+            composer = null
+            return
+        }
         val o = origin
         val t = token()
         val acc = account
@@ -197,20 +219,16 @@ class MailXController(private val app: MailXApplication) {
             error = "You are not signed in."
             return
         }
-        if (draft.to.trim().isEmpty() && draft.subject.trim().isEmpty() && draft.text.trim().isEmpty()) {
-            error = "Write something before saving a draft."
-            return
-        }
         savingDraft = true
         error = null
         scope.launch {
             val request = SaveDraftRequest(
                 accountId = acc.id,
-                messageId = draft.draftMessageId,
-                to = draft.to.trim().ifBlank { null },
-                cc = draft.cc.trim().ifBlank { null },
-                subject = draft.subject,
-                text = draft.text,
+                messageId = original.draftMessageId ?: current.draftMessageId,
+                to = current.to.trim().ifBlank { null },
+                cc = current.cc.trim().ifBlank { null },
+                subject = current.subject,
+                text = current.text,
             )
             when (val res = app.api.saveDraft(o, t, request)) {
                 is ApiResult.Ok -> {

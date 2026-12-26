@@ -1,5 +1,6 @@
 package dev.xeroneon.mailx.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.mailx.ui.ComposeDraft
@@ -43,6 +45,23 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
     var subject by remember(initial) { mutableStateOf(initial.subject) }
     var text by remember(initial) { mutableStateOf(initial.text) }
 
+    val currentDraft = {
+        ComposeDraft(
+            title = initial.title,
+            to = to,
+            cc = cc,
+            subject = subject,
+            text = text,
+            inReplyTo = initial.inReplyTo,
+            draftMessageId = initial.draftMessageId,
+        )
+    }
+    BackHandler {
+        if (!controller.sending && !controller.savingDraft) {
+            controller.dismissComposerAsync(initial, currentDraft())
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -58,10 +77,15 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
         ) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 TextButton(
-                    onClick = { controller.closeComposer() },
-                    enabled = !controller.sending,
+                    onClick = { controller.dismissComposerAsync(initial, currentDraft()) },
+                    enabled = !controller.sending && !controller.savingDraft,
                 ) {
-                    Text("← Cancel", color = colors.accentStrong, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (controller.savingDraft) "Saving draft…" else "← Close",
+                        color = colors.accentStrong,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -148,31 +172,14 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                 enabled = !controller.sending && !controller.savingDraft,
                 loading = controller.sending,
             )
-            Spacer(Modifier.height(6.dp))
-            TextButton(
-                onClick = {
-                    controller.saveDraftAsync(
-                        ComposeDraft(
-                            title = initial.title,
-                            to = to,
-                            cc = cc,
-                            subject = subject,
-                            text = text,
-                            inReplyTo = initial.inReplyTo,
-                            draftMessageId = initial.draftMessageId,
-                        ),
-                    )
-                },
-                enabled = !controller.sending && !controller.savingDraft,
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Closing or swiping back saves this draft to Zoho Drafts automatically.",
+                color = colors.textSubtle,
+                fontSize = 11.5.sp,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    if (controller.savingDraft) "Saving draft…" else if (initial.draftMessageId != null) "Update draft" else "Save draft",
-                    color = colors.accentStrong,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            )
             Spacer(Modifier.height(24.dp))
         }
     }

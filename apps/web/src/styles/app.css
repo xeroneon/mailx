@@ -1238,6 +1238,8 @@ textarea {
   }
 }
 
-.mx-composer-note {
+.mx-composer-autosave-hint {
   margin: 0 0 10px;
+  font-size: 11.5px;
+  color: var(--mx-text-subtle, var(--mx-neutral-400));
 }

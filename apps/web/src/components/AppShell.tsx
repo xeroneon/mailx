@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
-import type { MailAccount, MailFolder, MeData, MessageDetail } from '@mailx/contract'
+import type { MailAccount, MeData, MessageDetail } from '@mailx/contract'
 import {
   ApiError,
   apiAccounts,
@@ -796,33 +796,37 @@ function ComposerOverlay({
   const [busy, setBusy] = useState(false)
   const [savingDraft, setSavingDraft] = useState(false)
   const [draftId, setDraftId] = useState<string | null>(initial.draftMessageId ?? null)
-  const [draftNote, setDraftNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  async function saveDraft() {
+  async function closeWithAutoSave() {
     if (busy || savingDraft) return
-    if (!to.trim() && !subject.trim() && !text.trim()) {
-      setError('Write something before saving a draft.')
+    const hasContent = Boolean(to.trim() || cc.trim() || subject.trim() || text.trim())
+    const changed =
+      to !== initial.to ||
+      cc !== initial.cc ||
+      subject !== initial.subject ||
+      text !== initial.text
+    if (!hasContent || (initial.draftMessageId && !changed)) {
+      setError(null)
+      onClose()
       return
     }
     setSavingDraft(true)
     setError(null)
-    setDraftNote(null)
     try {
       const result = await apiSaveDraft({
         accountId,
-        messageId: draftId ?? undefined,
+        messageId: draftId ?? initial.draftMessageId ?? undefined,
         to: to.trim() || undefined,
         cc: cc.trim() || undefined,
         subject,
         text,
       })
       setDraftId(result.messageId)
-      setDraftNote(result.replaced ? 'Draft updated in Zoho Drafts.' : 'Draft saved to Zoho Drafts.')
       await onDraftSaved()
+      onClose()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save the draft.')
-    } finally {
       setSavingDraft(false)
     }
   }
@@ -873,7 +877,7 @@ function ComposerOverlay({
   }
 
   return (
-    <div className="mx-modal-backdrop" role="presentation" onMouseDown={onClose}>
+    <div className="mx-modal-backdrop" role="presentation" onMouseDown={closeWithAutoSave}>
       <div
         className="mx-composer"
         role="dialog"
@@ -887,8 +891,8 @@ function ComposerOverlay({
             type="button"
             className="mx-composer-close"
             aria-label="Close composer"
-            onClick={onClose}
-            disabled={busy}
+            onClick={closeWithAutoSave}
+            disabled={busy || savingDraft}
           >
             ×
           </button>
@@ -943,18 +947,16 @@ function ComposerOverlay({
               disabled={busy}
             />
           </label>
-          {draftNote ? (
-            <p className="mx-notice mx-composer-note" role="status">
-              {draftNote}
-            </p>
-          ) : null}
           {error ? (
             <p className="mx-error" role="alert">
               {error}
             </p>
           ) : null}
+          <p className="mx-composer-autosave-hint">
+            Closing saves this draft to Zoho Drafts automatically.
+          </p>
           <div className="mx-composer-actions">
-            {draftId ? (
+            {draftId && initial.draftMessageId ? (
               <button
                 type="button"
                 className="mx-btn mx-btn-ghost"
@@ -967,18 +969,10 @@ function ComposerOverlay({
             <button
               type="button"
               className="mx-btn mx-btn-ghost"
-              onClick={onClose}
+              onClick={closeWithAutoSave}
               disabled={busy || savingDraft}
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="mx-btn mx-btn-ghost"
-              onClick={saveDraft}
-              disabled={busy || savingDraft}
-            >
-              {savingDraft ? 'Saving draft…' : 'Save draft'}
+              {savingDraft ? 'Saving draft…' : 'Close'}
             </button>
             <button type="submit" className="mx-btn mx-btn-primary" disabled={busy || savingDraft}>
               {busy ? 'Sending…' : 'Send'}

@@ -3,7 +3,9 @@ package dev.xeroneon.mailx
 import dev.xeroneon.mailx.data.AddressDto
 import dev.xeroneon.mailx.domain.MailRules
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -62,5 +64,40 @@ class MailRulesTest {
         assertEquals("4", MailRules.folderBadge(4, 128))
         assertEquals("12", MailRules.folderBadge(0, 12))
         assertEquals("", MailRules.folderBadge(0, 0))
+    }
+
+    @Test
+    fun autoSaveDecisionOnComposerClose() {
+        // New composer with content saves; empty composer just closes.
+        assertTrue(
+            MailRules.shouldSaveDraftOnClose(
+                existingDraft = false,
+                originalTo = "", originalCc = "", originalSubject = "", originalText = "",
+                to = "a@example.com", cc = "", subject = "Hi", text = "Body",
+            ),
+        )
+        assertFalse(
+            MailRules.shouldSaveDraftOnClose(
+                existingDraft = false,
+                originalTo = "", originalCc = "", originalSubject = "", originalText = "",
+                to = "  ", cc = "", subject = "", text = " ",
+            ),
+        )
+        // Unchanged existing draft closes without a new IMAP write.
+        assertFalse(
+            MailRules.shouldSaveDraftOnClose(
+                existingDraft = true,
+                originalTo = "a@example.com", originalCc = "", originalSubject = "Hi", originalText = "Body",
+                to = "a@example.com", cc = "", subject = "Hi", text = "Body",
+            ),
+        )
+        // Edited existing draft saves.
+        assertTrue(
+            MailRules.shouldSaveDraftOnClose(
+                existingDraft = true,
+                originalTo = "a@example.com", originalCc = "", originalSubject = "Hi", originalText = "Body",
+                to = "a@example.com", cc = "", subject = "Hi", text = "Body edited",
+            ),
+        )
     }
 }
