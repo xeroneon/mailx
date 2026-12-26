@@ -59,7 +59,11 @@
   composer (Cancel/Close, backdrop, Android Back) auto-saves drafts when there
   is content, without a manual Save button; an unchanged existing draft closes
   without rewriting. Android system Back closes the reader/drawer/composer
-  first instead of exiting the app (v1.1.2).
+  first instead of exiting the app (v1.1.2). v1.1.3 refreshes every Android
+  surface (auth, connect, mail list, drawer, compose, reader) around shared
+  rounded cards, initials avatars, pill actions and inline notice banners;
+  web composer supports Esc (close + auto-save), auto-focused To, and
+  Cmd/Ctrl+Enter to send.
 
 ## Deploy / upgrade
 

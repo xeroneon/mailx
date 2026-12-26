@@ -5,19 +5,19 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.1.2 latest (`android-v1.1.2`, release id 165) — modern reader, Back button, auto-save drafts.**
-`mailx-native-v1.1.2.apk` (7,898,994 bytes, SHA-256
-`d949dca7127f1b668a34ab38163e9206f3e7e8a5d733fb37d03738ebe6167cad`,
-versionCode 10102, 14/14 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.2`
-— full-screen reader redesign (subject, pill action chips, avatar sender card,
-attachment chips, rounded body card, conversation card), Android system Back
-closes reader/drawer/composer instead of exiting, composer auto-saves drafts
-on close. v1.1.1 (id 162) added Drafts; v1.1.0 (id 161) compose/threads;
-v1.0.2 fixed the scope-cancel spinner hang; v1.0.1 fixed device-token login;
-v1.0.0 has the login bug — do not install. Same signing cert SHA-256
+**Status: v1.1.3 latest (`android-v1.1.3`, release id 167) — design refresh across every surface.**
+`mailx-native-v1.1.3.apk` (7,915,378 bytes, SHA-256
+`5680192429ce63a99b62544a47ed8a096e5e52f1543ec5b28f9592f366e3e326`,
+versionCode 10103, 14/14 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.3`
+— refreshed mail list, drawer, compose, sign-in and connect screens with
+shared cards/avatars/pills; system Back + auto-save drafts retained. v1.1.2
+(id 165) redesigned the reader and added Back handling + auto-save; v1.1.1
+(162) added Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed the spinner
+hang; v1.0.1 fixed device-token login; v1.0.0 has the login bug — do not
+install. Same signing cert SHA-256
 `36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`.
-Earlier: v1.1.1 (162, SHA-256 `343e4e1d...74bcb9ae`), v1.0.2 (159, 7,866,226
+Earlier: v1.1.2 (165, SHA-256 `d949dca7...e6167cad`), v1.0.2 (159, 7,866,226
 bytes, SHA-256 `8ff1e0f57663493dc13190422e7e40f93055226c4fc1bc2b5024173725163138`).
 Keystore at
 `~/.secrets/mailx/mailx.keystore` (PKCS12, alias `mailx`), signing env at
