@@ -836,6 +836,76 @@ export function searchMessages(
   return rows
 }
 
+export type MessageSearchFilters = {
+  text?: string
+  from?: string
+  subject?: string
+  /** Folder name, path or role (inbox, sent, archive, ...). */
+  folder?: string
+  unread?: boolean
+  hasAttachment?: boolean
+  limit?: number
+}
+
+/**
+ * FTS5 + operator search across a user's mailboxes (newest first).
+ * Text hits use mail_fts; from/subject/folder/unread/attachment filter the joins.
+ * Trash and Spam are excluded unless `folder` names one explicitly.
+ */
+export function searchMessagesForUser(
+  db: Db,
+  userId: string,
+  filters: MessageSearchFilters,
+): Message[] {
+  const limit = Math.min(Math.max(filters.limit ?? 50, 1), 100)
+  const joins = [
+    'JOIN accounts a ON a.id = m.account_id',
+    'JOIN folders fo ON fo.id = m.folder_id',
+  ]
+  const where = ['a.user_id = ?']
+  const params: unknown[] = [userId]
+  const text = filters.text?.trim()
+  if (text) {
+    const match = toFtsQuery(text)
+    if (!match) return []
+    joins.push('JOIN mail_fts f ON f.message_id = m.id')
+    where.push('mail_fts MATCH ?')
+    params.push(match)
+  }
+  const from = filters.from?.trim().toLowerCase()
+  if (from) {
+    where.push('lower(m.from_json) LIKE ?')
+    params.push(`%${from}%`)
+  }
+  const subject = filters.subject?.trim().toLowerCase()
+  if (subject) {
+    where.push('lower(m.subject) LIKE ?')
+    params.push(`%${subject}%`)
+  }
+  const folder = filters.folder?.trim().toLowerCase()
+  if (folder) {
+    const resolvedRole = folder === 'drafts' ? 'drafts' : folder === 'trash' ? 'trash' : folder
+    where.push('(lower(fo.name) = ? OR lower(fo.path) = ? OR lower(fo.role) = ?)')
+    params.push(folder, folder, resolvedRole)
+  } else {
+    where.push("fo.role NOT IN ('trash', 'spam')")
+  }
+  if (filters.unread === true) where.push('m.seen = 0')
+  if (filters.hasAttachment === true) where.push('m.has_attachments = 1')
+  if (where.length === 1 && !text && !from && !subject && !folder && filters.unread !== true && filters.hasAttachment !== true) {
+    return []
+  }
+  const rows = db
+    .prepare(
+      `SELECT m.* FROM messages m ${joins.join(' ')}
+       WHERE ${where.join(' AND ')}
+       ORDER BY m.date_ms DESC, m.uid DESC
+       LIMIT ?`,
+    )
+    .all(...params, limit) as MessageRow[]
+  return rows.map(toMessage)
+}
+
 export function listMessages(
   db: Db,
   opts: { folderId: string; limit?: number; beforeDateMs?: number },

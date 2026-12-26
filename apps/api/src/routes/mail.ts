@@ -31,6 +31,7 @@ import {
   listMessages,
   listMessagesForAccount,
   replaceAttachments,
+  searchMessagesForUser,
   updateAccountCredentials,
   updateMessageBody,
   updateMessageSeen,
@@ -503,6 +504,83 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       req.log.warn({ err, accountId: account.id }, 'mail sent but Sent copy check/append failed')
     }
     return reply.send({ ok: true, data: { sent: true, savedToSent } })
+  })
+
+  // ── Search (M3) ────────────────────────────────────────────────────────────
+  app.get(`${API_PREFIX}/search`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const query = req.query as { q?: string; limit?: string } | undefined
+    const raw = typeof query?.q === 'string' ? query.q.trim() : ''
+    if (!raw) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Enter a search query (text or an operator like is:unread).')
+    }
+    const tokens = raw.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []
+    let textParts: string[] = []
+    let from: string | undefined
+    let subject: string | undefined
+    let folder: string | undefined
+    let unread: boolean | undefined
+    let hasAttachment: boolean | undefined
+    for (const token of tokens) {
+      const m = /^([a-zA-Z]+):(.*)$/.exec(token)
+      const value = m ? m[2]!.replace(/^"|"$/g, '').trim() : ''
+      if (m && value) {
+        const key = m[1]!.toLowerCase()
+        if (key === 'from') {
+          from = value
+          continue
+        }
+        if (key === 'subject') {
+          subject = value
+          continue
+        }
+        if (key === 'in' || key === 'folder') {
+          folder = value.replace(/^in:/i, '')
+          continue
+        }
+        if (key === 'is') {
+          const flag = value.toLowerCase()
+          if (flag === 'unread') {
+            unread = true
+            continue
+          }
+          if (flag === 'read') {
+            unread = false
+            continue
+          }
+        }
+        if (key === 'has') {
+          const what = value.toLowerCase()
+          if (what === 'attachment' || what === 'attachments') {
+            hasAttachment = true
+            continue
+          }
+        }
+      }
+      textParts.push(token.replace(/^"|"$/g, ''))
+    }
+    textParts = textParts.filter(Boolean)
+    if (!textParts.length && !from && !subject && !folder && unread !== true && hasAttachment !== true) {
+      return fail(
+        reply,
+        400,
+        ERROR_CODES.validation,
+        'No search terms found. Try words, or operators like from:, subject:, is:unread, has:attachment, in:inbox.',
+      )
+    }
+    const limitRaw = typeof query?.limit === 'string' ? Number.parseInt(query.limit, 10) : 50
+    const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 50
+    const items = searchMessagesForUser(db, user.id, {
+      text: textParts.length ? textParts.join(' ') : undefined,
+      from,
+      subject,
+      folder,
+      unread: unread === true ? true : undefined,
+      hasAttachment: hasAttachment === true ? true : undefined,
+      limit,
+    }).map(serializeMessageSummary)
+    return reply.send({ ok: true, data: { items, total: items.length } })
   })
 
   // ── Drafts (M2) ────────────────────────────────────────────────────────────

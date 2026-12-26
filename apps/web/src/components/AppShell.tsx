@@ -12,6 +12,7 @@ import {
   apiMessage,
   apiMessages,
   apiSaveDraft,
+  apiSearch,
   apiSendMessage,
   apiSyncAccount,
   apiThread,
@@ -291,6 +292,8 @@ function MailWorkspace({
   const [syncing, setSyncing] = useState(false)
   const [composer, setComposer] = useState<ComposerDraft | null>(null)
   const [sentNotice, setSentNotice] = useState<string | null>(null)
+  const [searchInput, setSearchInput] = useState('')
+  const [searchTerm, setSearchTerm] = useState('')
 
   const foldersQuery = useQuery({
     queryKey: ['folders', account.id],
@@ -313,6 +316,13 @@ function MailWorkspace({
     queryFn: () => apiMessages(folderId as string, 50),
     enabled: !!folderId,
     refetchInterval: 30_000,
+  })
+
+  const searching = searchTerm.trim().length > 0
+  const searchQuery = useQuery({
+    queryKey: ['search', searchTerm],
+    queryFn: () => apiSearch(searchTerm, 50),
+    enabled: searching,
   })
 
   const messageQuery = useQuery({
@@ -369,6 +379,8 @@ function MailWorkspace({
   function selectFolder(id: string) {
     setFolderId(id)
     setMessageId(null)
+    setSearchInput('')
+    setSearchTerm('')
   }
 
   function openCompose() {
@@ -469,11 +481,12 @@ function MailWorkspace({
     }, 3500)
   }
 
-  const items = messagesQuery.data?.items ?? []
-  const total = messagesQuery.data?.total ?? activeFolder?.totalCount ?? 0
+  const items = searching ? (searchQuery.data?.items ?? []) : (messagesQuery.data?.items ?? [])
+  const total = searching ? items.length : (messagesQuery.data?.total ?? activeFolder?.totalCount ?? 0)
   const errorMessage =
     (foldersQuery.error instanceof Error && foldersQuery.error.message) ||
     (messagesQuery.error instanceof Error && messagesQuery.error.message) ||
+    (searchQuery.error instanceof Error && searchQuery.error.message) ||
     (messageQuery.error instanceof Error && messageQuery.error.message) ||
     account.lastSyncError ||
     null
@@ -573,9 +586,42 @@ function MailWorkspace({
             </button>
           </div>
           <div className="mx-listhead-row">
-            <h1>{activeFolder?.name ?? 'Mail'}</h1>
-            <span className="mx-count">{total} messages</span>
+            <h1>{searching ? 'Search' : (activeFolder?.name ?? 'Mail')}</h1>
+            <span className="mx-count">
+              {searching ? `${total} results` : `${total} messages`}
+            </span>
           </div>
+          <form
+            className="mx-search"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setSearchTerm(searchInput.trim())
+              setMessageId(null)
+            }}
+          >
+            <input
+              className="mx-input"
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Search mail… (from:, subject:, is:unread, has:attachment)"
+              aria-label="Search mail"
+            />
+            {searching || searchInput ? (
+              <button
+                type="button"
+                className="mx-search-clear"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchInput('')
+                  setSearchTerm('')
+                }}
+              >
+                ×
+              </button>
+            ) : null}
+          </form>
           <label className="mx-folder-select">
             <span className="mx-visually-hidden">Folder</span>
             <select
@@ -606,11 +652,21 @@ function MailWorkspace({
         ) : null}
 
         <div className="mx-msglist">
-          {!folderId || foldersQuery.isPending ? (
+          {searching ? (
+            searchQuery.isPending ? (
+              <p className="mx-list-note">Searching your mail…</p>
+            ) : items.length === 0 ? (
+              <div className="mx-list-empty">
+                <strong>No matches</strong>
+                <p>Try different words or operators like from:, subject:, is:unread, has:attachment, in:inbox.</p>
+              </div>
+            ) : null
+          ) : null}
+          {!searching && (!folderId || foldersQuery.isPending) ? (
             <p className="mx-list-note">Loading…</p>
-          ) : messagesQuery.isPending ? (
+          ) : !searching && messagesQuery.isPending ? (
             <p className="mx-list-note">Loading messages…</p>
-          ) : items.length === 0 ? (
+          ) : !searching && items.length === 0 ? (
             <div className="mx-list-empty">
               <strong>No messages yet</strong>
               <p>
@@ -632,6 +688,11 @@ function MailWorkspace({
                     {m.seen ? null : <i className="mx-dot" aria-label="Unread" />}
                     {senderLabel(m.from)}
                   </span>
+                  {searching ? (
+                    <span className="mx-msg-folder">
+                      {folders.find((f) => f.id === m.folderId)?.name ?? ''}
+                    </span>
+                  ) : null}
                   <span className="mx-msg-date">{formatShortDate(Date.parse(m.date))}</span>
                 </span>
                 <span className="mx-msg-subject">

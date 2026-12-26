@@ -247,6 +247,10 @@ export const deleteDraftResponseSchema = okEnvelope(
   z.object({ deleted: z.literal(true), removed: z.number().int().nonnegative() }),
 )
 
+export const searchResponseSchema = okEnvelope(
+  z.object({ items: z.array(messageSummarySchema), total: z.number().int().nonnegative() }),
+)
+
 export const threadResponseSchema = okEnvelope(
   z.object({ items: z.array(messageSummarySchema) }),
 )
@@ -257,6 +261,7 @@ export type SendMessageData = z.infer<typeof sendMessageResponseSchema>['data']
 export type SaveDraftInput = z.infer<typeof saveDraftRequestSchema>
 export type SaveDraftData = z.infer<typeof saveDraftResponseSchema>['data']
 export type ThreadData = z.infer<typeof threadResponseSchema>['data']
+export type SearchData = z.infer<typeof searchResponseSchema>['data']
 export type HealthData = z.infer<typeof healthDataSchema>
 export type PublicUser = z.infer<typeof publicUserSchema>
 export type SessionInfo = z.infer<typeof sessionInfoSchema>

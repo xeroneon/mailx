@@ -123,6 +123,11 @@ export const apiDeleteDraft = (accountId: string, messageId: string) =>
     { method: 'DELETE' },
   )
 
+export const apiSearch = (query: string, limit = 50) =>
+  apiRequest<{ items: MessageSummary[]; total: number }>(
+    `/api/v1/search?q=${encodeURIComponent(query)}&limit=${limit}`,
+  )
+
 export const apiMarkRead = (messageId: string, read = true) =>
   apiRequest<{ message: MessageDetail }>(
     `/api/v1/messages/${encodeURIComponent(messageId)}/read`,

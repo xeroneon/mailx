@@ -135,6 +135,16 @@ class ApiClient(
             executeData(get(origin, "/api/v1/messages/$id/thread", token), ThreadData.serializer())
         }
 
+    suspend fun search(
+        origin: String,
+        token: String,
+        query: String,
+        limit: Int = 50,
+    ): ApiResult<SearchData> = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+        executeData(get(origin, "/api/v1/search?q=$encoded&limit=$limit", token), SearchData.serializer())
+    }
+
     suspend fun sendMessage(
         origin: String,
         token: String,

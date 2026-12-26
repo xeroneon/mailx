@@ -340,6 +340,50 @@ describe('sync + read routes', () => {
     expect(data.items[1].seen).toBe(false)
   })
 
+  it('searches mail with FTS text and operators', async () => {
+    const { cookie } = await setupSynced()
+    const headers = { cookie }
+    const text = await app.inject({ method: 'GET', url: '/api/v1/search?q=invoice', headers })
+    expect(text.statusCode).toBe(200)
+    expect(text.json().data.items.map((m: { subject: string }) => m.subject)).toContain('Latest invoice')
+
+    const subject = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search?q=subject:Appointment',
+      headers,
+    })
+    expect(subject.statusCode).toBe(200)
+    expect(subject.json().data.items[0].subject).toBe('Appointment confirmation')
+
+    const from = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search?q=from:sender2@example.com+in:inbox',
+      headers,
+    })
+    expect(from.statusCode).toBe(200)
+    expect(from.json().data.items).toHaveLength(1)
+    expect(from.json().data.items[0].subject).toBe('Appointment confirmation')
+
+    const unread = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search?q=is:unread+in:inbox',
+      headers,
+    })
+    expect(unread.statusCode).toBe(200)
+    expect(unread.json().data.items.map((m: { subject: string }) => m.subject)).toEqual([
+      'Appointment confirmation',
+    ])
+
+    const missing = await app.inject({ method: 'GET', url: '/api/v1/search', headers })
+    expect(missing.statusCode).toBe(400)
+    const operatorOnly = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search?q=is:read',
+      headers,
+    })
+    expect(operatorOnly.statusCode).toBe(400)
+  })
+
   it('incrementally fetches only new UIDs and resets on UIDVALIDITY change', async () => {
     const { cookie, accountId } = await setupSynced()
     const folders = (

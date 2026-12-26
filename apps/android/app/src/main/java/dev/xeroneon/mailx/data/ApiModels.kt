@@ -208,3 +208,9 @@ data class SaveDraftResult(
 
 @Serializable
 data class ThreadData(val items: List<MessageSummaryDto> = emptyList())
+
+@Serializable
+data class SearchData(
+    val items: List<MessageSummaryDto> = emptyList(),
+    val total: Int = 0,
+)

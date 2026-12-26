@@ -28,11 +28,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -45,13 +50,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,8 +118,16 @@ fun MailScreen(controller: MailXController) {
                     onMenu = { scope.launch { drawerState.open() } },
                     scope = scope,
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(1.dp)
+                        .background(colors.border),
+                )
+                MailSearchBar(controller)
             }
-            if (controller.openingMessage || controller.refreshing) {
+            if (controller.openingMessage || controller.refreshing || controller.searching) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
                     color = colors.accentStrong,
@@ -175,8 +196,11 @@ fun MailScreen(controller: MailXController) {
 @Composable
 private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: CoroutineScope) {
     val colors = LocalMx.current
+    val searching = controller.searchTerm.isNotBlank()
     val unread = controller.currentFolder?.unreadCount ?: 0
-    val subtitle = if (unread > 0) {
+    val subtitle = if (searching) {
+        if (controller.searching) "Searching…" else "${controller.searchResults.size} results"
+    } else if (unread > 0) {
         "${controller.messagesTotal} messages · $unread unread"
     } else {
         "${controller.messagesTotal} messages"
@@ -199,7 +223,11 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                controller.currentFolder?.name ?: "Mail",
+                if (searching) {
+                    "Search"
+                } else {
+                    controller.currentFolder?.name?.let { if (it == "INBOX") "Inbox" else it } ?: "Mail"
+                },
                 color = colors.text,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -245,6 +273,72 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
                 )
             } else {
                 Icon(Icons.Filled.Refresh, contentDescription = "Sync", tint = colors.accentStrong)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MailSearchBar(controller: MailXController) {
+    val colors = LocalMx.current
+    var query by remember(controller.selectedFolderId) { mutableStateOf(controller.searchTerm) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+            .padding(start = 11.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.Search,
+            contentDescription = null,
+            tint = colors.textSubtle,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        BasicTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 11.dp),
+            singleLine = true,
+            textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
+            cursorBrush = SolidColor(colors.accentStrong),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { controller.searchAsync(query) }),
+            decorationBox = { inner ->
+                Box {
+                    if (query.isEmpty()) {
+                        Text(
+                            "Search mail…",
+                            color = colors.textSubtle.copy(alpha = 0.7f),
+                            fontSize = 13.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
+        if (query.isNotEmpty() || controller.searchTerm.isNotEmpty()) {
+            IconButton(
+                onClick = {
+                    query = ""
+                    controller.clearSearch()
+                },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "Clear search",
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
     }
@@ -433,7 +527,9 @@ private fun DrawerFolderRow(folder: FolderDto, active: Boolean, onClick: () -> U
 @Composable
 private fun MessageList(controller: MailXController, scope: CoroutineScope) {
     val colors = LocalMx.current
-    if (controller.messages.isEmpty()) {
+    val searching = controller.searchTerm.isNotBlank()
+    val items = if (searching) controller.searchResults else controller.messages
+    if (items.isEmpty()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -449,110 +545,143 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
                     .border(1.dp, colors.border, RoundedCornerShape(22.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✉", color = colors.accentStrong, fontSize = 26.sp)
+                Text(if (searching) "⌕" else "✉", color = colors.accentStrong, fontSize = 26.sp)
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                if (controller.refreshing) "Syncing from Zoho…" else "You're all caught up",
+                if (searching) {
+                    if (controller.searching) "Searching…" else "No matches"
+                } else if (controller.refreshing) {
+                    "Syncing from Zoho…"
+                } else {
+                    "You're all caught up"
+                },
                 color = colors.text,
                 fontWeight = FontWeight.Bold,
                 fontSize = 17.sp,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "No messages in this folder yet. Pull the latest mail from your MailX server.",
+                if (searching) {
+                    "Try different words or operators like from:, subject:, is:unread, has:attachment, in:inbox."
+                } else {
+                    "No messages in this folder yet. Pull the latest mail from your MailX server."
+                },
                 color = colors.textMuted,
                 fontSize = 12.5.sp,
                 lineHeight = 18.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            Spacer(Modifier.height(18.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.accent)
-                    .clickable(enabled = !controller.refreshing) { controller.refreshAsync() }
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    if (controller.refreshing) "Syncing…" else "Sync now",
-                    color = colors.onAccent,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            if (!searching) {
+                Spacer(Modifier.height(18.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.accent)
+                        .clickable(enabled = !controller.refreshing) { controller.refreshAsync() }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        if (controller.refreshing) "Syncing…" else "Sync now",
+                        color = colors.onAccent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
         return
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
     ) {
-        items(controller.messages, key = { it.id }) { message ->
+        items(items, key = { it.id }) { message ->
             MessageRow(
                 message = message,
+                folderLabel = if (searching) {
+                    controller.folders.firstOrNull { it.id == message.folderId }?.name
+                } else {
+                    null
+                },
                 onClick = { controller.openMessageAsync(message.id) },
             )
-            HorizontalDivider(color = colors.border, modifier = Modifier.padding(start = 68.dp))
         }
     }
 }
 
+/**
+ * Orb-library-style row card: inset 6dp/4dp on the black canvas, 12dp radius,
+ * dark nav card under a horizontal violet wash (stronger when unread), primary
+ * subject, meta line, snippet and a neutral attachment marker.
+ */
 @Composable
-private fun MessageRow(message: MessageSummaryDto, onClick: () -> Unit) {
+private fun MessageRow(
+    message: MessageSummaryDto,
+    folderLabel: String? = null,
+    onClick: () -> Unit,
+) {
     val colors = LocalMx.current
     val name = MailRules.senderLabel(message.from)
     val dateLabel = MailRules.formatShortDate(MailRules.parseIsoMs(message.date))
-    val fallback = message.from.firstOrNull()?.email?.take(1)?.uppercase().orEmpty().ifBlank { "?" }
-    Row(
+    val metaName = if (folderLabel.isNullOrBlank()) name else "$name · $folderLabel"
+    val cardShape = RoundedCornerShape(12.dp)
+    val cardBg = if (colors.dark) Color(0xFF151A24) else colors.surface
+    val unread = !message.seen
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(cardShape)
+            .background(cardBg)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        colors.accent.copy(alpha = if (unread) 0.16f else 0.06f),
+                        Color.Transparent,
+                    ),
+                ),
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.Top,
+            .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
     ) {
-        MxAvatar(
-            label = MailRules.initials(name, fallback = fallback),
-            size = 40.dp,
-            highlighted = !message.seen,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                message.subject.ifBlank { "(no subject)" },
+                color = if (unread) colors.text else colors.textMuted,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (unread) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentStrong),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                }
                 Text(
-                    name,
-                    color = if (message.seen) colors.textMuted else colors.text,
-                    fontSize = 13.5.sp,
-                    fontWeight = if (message.seen) FontWeight.Medium else FontWeight.Bold,
+                    metaName,
+                    color = if (unread) colors.text else colors.textMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (unread) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(dateLabel, color = colors.textSubtle, fontSize = 10.5.sp)
-            }
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    message.subject.ifBlank { "(no subject)" },
-                    color = if (message.seen) colors.textMuted else colors.text,
-                    fontSize = 13.sp,
-                    fontWeight = if (message.seen) FontWeight.Normal else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!message.seen) {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(colors.accentStrong),
-                    )
-                }
+                Text(dateLabel, color = colors.textSubtle, fontSize = 11.sp, lineHeight = 15.sp)
             }
             if (message.snippet.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
                 Text(
                     message.snippet,
                     color = colors.textSubtle,
@@ -560,22 +689,18 @@ private fun MessageRow(message: MessageSummaryDto, onClick: () -> Unit) {
                     lineHeight = 17.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
             if (message.hasAttachments) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 5.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(colors.surfaceRaised)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📎", fontSize = 12.sp, lineHeight = 15.sp)
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        "📎 attachment",
-                        color = colors.textMuted,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium,
+                        "with attachment",
+                        color = colors.textSubtle,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
                     )
                 }
             }

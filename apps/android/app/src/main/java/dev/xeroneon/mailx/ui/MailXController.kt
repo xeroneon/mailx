@@ -79,6 +79,12 @@ class MailXController(private val app: MailXApplication) {
         private set
     var sentNotice by mutableStateOf<String?>(null)
         private set
+    var searchTerm by mutableStateOf("")
+        private set
+    var searchResults by mutableStateOf<List<MessageSummaryDto>>(emptyList())
+        private set
+    var searching by mutableStateOf(false)
+        private set
 
     val origin: String
         get() = app.prefs.origin() ?: AuthRules.DEFAULT_ORIGIN
@@ -119,6 +125,43 @@ class MailXController(private val app: MailXApplication) {
 
     fun openMessageAsync(id: String) {
         scope.launch { openMessage(id) }
+    }
+
+    fun searchAsync(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            clearSearch()
+            return
+        }
+        val o = origin
+        val t = token()
+        if (t == null) {
+            error = "You are not signed in."
+            return
+        }
+        searchTerm = trimmed
+        searching = true
+        error = null
+        scope.launch {
+            when (val res = app.api.search(o, t, trimmed)) {
+                is ApiResult.Ok -> {
+                    if (searchTerm == trimmed) {
+                        searchResults = res.value.items
+                        searching = false
+                    }
+                }
+                is ApiResult.Err -> {
+                    searching = false
+                    error = res.message
+                }
+            }
+        }
+    }
+
+    fun clearSearch() {
+        searchTerm = ""
+        searchResults = emptyList()
+        searching = false
     }
 
     fun openCompose() {
@@ -439,6 +482,7 @@ class MailXController(private val app: MailXApplication) {
         thread = emptyList()
         messages = emptyList()
         messagesTotal = 0
+        clearSearch()
         error = null
         loadMessages()
     }
@@ -502,6 +546,7 @@ class MailXController(private val app: MailXApplication) {
             account?.let { app.api.syncAccount(o, t, it.id) }
             delay(1600)
             loadAccounts()
+            if (searchTerm.isNotBlank()) searchAsync(searchTerm)
         }
         refreshing = false
     }
