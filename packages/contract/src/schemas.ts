@@ -205,7 +205,35 @@ export const syncResponseSchema = okEnvelope(
   z.object({ started: z.boolean(), syncing: z.boolean() }),
 )
 
+// ── Send + threads (M2) ─────────────────────────────────────────────────────
+const addressListInputSchema = z.union([
+  z.string().min(3).max(4000),
+  z.array(z.string().min(3).max(400)).min(1).max(50),
+])
+
+export const sendMessageRequestSchema = z.object({
+  accountId: z.string().min(1).max(64),
+  to: addressListInputSchema,
+  cc: addressListInputSchema.optional(),
+  bcc: addressListInputSchema.optional(),
+  subject: z.string().max(500).optional(),
+  text: z.string().max(200_000),
+  inReplyTo: z.string().max(1000).optional(),
+  references: z.array(z.string().max(1000)).max(50).optional(),
+})
+
+export const sendMessageResponseSchema = okEnvelope(
+  z.object({ sent: z.literal(true), savedToSent: z.boolean() }),
+)
+
+export const threadResponseSchema = okEnvelope(
+  z.object({ items: z.array(messageSummarySchema) }),
+)
+
 // ── Inferred types (shared by API, web and tests) ────────────────────────────
+export type SendMessageInput = z.infer<typeof sendMessageRequestSchema>
+export type SendMessageData = z.infer<typeof sendMessageResponseSchema>['data']
+export type ThreadData = z.infer<typeof threadResponseSchema>['data']
 export type HealthData = z.infer<typeof healthDataSchema>
 export type PublicUser = z.infer<typeof publicUserSchema>
 export type SessionInfo = z.infer<typeof sessionInfoSchema>

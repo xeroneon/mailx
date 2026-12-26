@@ -113,10 +113,24 @@ fun MailScreen(controller: MailXController) {
                     }
                 }
             }
+            controller.sentNotice?.let { notice ->
+                Text(
+                    notice,
+                    color = colors.accentStrong,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
+            }
             Box(modifier = Modifier.fillMaxSize()) {
                 val detail = controller.selectedMessage
                 if (detail != null) {
-                    ReaderView(detail, onBack = { controller.closeMessage() })
+                    ReaderView(
+                        detail = detail,
+                        thread = controller.thread,
+                        onBack = { controller.closeMessage() },
+                        onReply = { mode -> controller.openReply(mode) },
+                        onOpenMessage = { id -> controller.openMessageAsync(id) },
+                    )
                 } else {
                     MessageList(controller, scope)
                 }
@@ -150,6 +164,14 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
                 "${controller.messagesTotal} messages",
                 color = colors.textSubtle,
                 fontSize = 11.sp,
+            )
+        }
+        TextButton(onClick = { controller.openCompose() }) {
+            Text(
+                "Compose",
+                color = colors.accentStrong,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
             )
         }
         TextButton(
@@ -384,7 +406,13 @@ private fun MessageRow(message: MessageSummaryDto, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ReaderView(detail: MessageDetailDto, onBack: () -> Unit) {
+private fun ReaderView(
+    detail: MessageDetailDto,
+    thread: List<MessageSummaryDto>,
+    onBack: () -> Unit,
+    onReply: (String) -> Unit,
+    onOpenMessage: (String) -> Unit,
+) {
     val colors = LocalMx.current
     Column(
         modifier = Modifier
@@ -404,6 +432,43 @@ private fun ReaderView(detail: MessageDetailDto, onBack: () -> Unit) {
             modifier = Modifier.padding(top = 4.dp),
         )
         Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onReply("reply") }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                Text("Reply", color = colors.accentStrong, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = { onReply("replyAll") }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                Text("Reply all", color = colors.accentStrong, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = { onReply("forward") }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                Text("Forward", color = colors.accentStrong, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        if (thread.size > 1) {
+            Text(
+                "${thread.size} in conversation",
+                color = colors.textSubtle,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            thread.forEach { item ->
+                val current = item.id == detail.id
+                TextButton(
+                    onClick = { if (!current) onOpenMessage(item.id) },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        (if (current) "● " else "○ ") + MailRules.senderLabel(item.from) +
+                            " — " + item.subject.ifBlank { "(no subject)" },
+                        color = if (current) colors.text else colors.textMuted,
+                        fontSize = 12.sp,
+                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
         Text(
             MailRules.senderLabel(detail.from),
             color = colors.text,

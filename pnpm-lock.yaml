@@ -53,6 +53,9 @@ importers:
       mailparser:
         specifier: ^3.15.13
         version: 3.15.13
+      nodemailer:
+        specifier: 11.3.0
+        version: 11.3.0
       sanitize-html:
         specifier: ^2.19.0
         version: 2.19.0

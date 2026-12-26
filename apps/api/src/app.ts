@@ -45,6 +45,7 @@ export type AppOptions = {
   logger?: boolean
   gateway?: MailGateway
   engine?: SyncEngine
+  sendRaw?: import('./mail/send.ts').RawMailer
 }
 
 const DUMMY_PASSWORD_HASH = hashPassword('mailx-timing-equalizer-not-a-real-password')
@@ -226,6 +227,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     now,
     gateway: opts.gateway ?? new ImapflowGateway(),
     engine: opts.engine,
+    sendRaw: opts.sendRaw,
     authDeps: deps,
   })
 

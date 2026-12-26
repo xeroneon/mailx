@@ -65,6 +65,18 @@ class FakeGateway implements MailGateway {
   async setSeen(_account: AccountCredentials, path: string, uid: number, seen: boolean) {
     this.seenCalls.push({ path, uid, seen })
   }
+
+  appended: Array<{ path: string; raw: Buffer; flags: string[] }> = []
+
+  async appendMessage(
+    _account: AccountCredentials,
+    path: string,
+    raw: Buffer,
+    flags: string[] = [],
+  ): Promise<{ uid: number | null }> {
+    this.appended.push({ path, raw, flags })
+    return { uid: 900 }
+  }
 }
 
 function env(uid: number, subject: string, overrides: Partial<RemoteEnvelope> = {}): RemoteEnvelope {
@@ -91,6 +103,8 @@ let engine: SyncEngine
 let dataDir: string
 let nowMs = Date.UTC(2026, 11, 25, 20, 0, 0)
 let counter = 0
+let sentCalls: Array<{ raw: Buffer; envelope: { from: string; to: string[] } }> = []
+let failSend = false
 
 function makeApp() {
   const config = loadConfig({
@@ -99,6 +113,8 @@ function makeApp() {
     MAILX_LOG_LEVEL: 'silent',
     MAILX_DATA_DIR: dataDir,
   })
+  sentCalls = []
+  failSend = false
   engine = new SyncEngine({ db, gateway, now: () => nowMs, initialLimit: 50 })
   app = buildApp({
     config,
@@ -107,6 +123,10 @@ function makeApp() {
     logger: false,
     gateway,
     engine,
+    sendRaw: async (_account, raw, envelope) => {
+      if (failSend) throw new Error('SMTP rejected')
+      sentCalls.push({ raw, envelope })
+    },
   })
   return { config, engine }
 }
@@ -594,5 +614,133 @@ describe('sync + read routes', () => {
       headers: { cookie },
     })
     expect(res.statusCode).toBe(404)
+  })
+})
+
+describe('send + threads (M2)', () => {
+  async function setup() {
+    const { cookie } = await signup()
+    const res = await connect(cookie)
+    const accountId = res.json().data.account.id as string
+    await engine.syncAccount(accountId)
+    return { cookie, accountId }
+  }
+
+  it('sends through SMTP, appends the raw copy to Sent with \\Seen, and keeps thread headers', async () => {
+    const { cookie, accountId } = await setup()
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/messages/send',
+      headers: { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' },
+      payload: {
+        accountId,
+        to: 'Other Person <other@example.com>, second@example.com',
+        cc: 'cc@example.com',
+        subject: 'Re: Appointment confirmation',
+        text: 'Sounds good, see you Friday.',
+        inReplyTo: '<msg2@example.com>',
+        references: ['<root@example.com>'],
+      },
+    })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().data).toEqual({ sent: true, savedToSent: true })
+    expect(sentCalls).toHaveLength(1)
+    expect(sentCalls[0]?.envelope.from).toBe('xeroneon@xeroneon.dev')
+    expect(sentCalls[0]?.envelope.to).toEqual([
+      'other@example.com',
+      'second@example.com',
+      'cc@example.com',
+    ])
+    const raw = gateway.appended[0]
+    expect(raw?.path).toBe('Sent')
+    expect(raw?.flags).toEqual(['\\Seen'])
+    const text = raw?.raw.toString('utf8') ?? ''
+    expect(text).toContain('In-Reply-To: <msg2@example.com>')
+    expect(text).toMatch(/References:.*<root@example\.com>.*<msg2@example\.com>/is)
+    expect(text).toContain('Subject: Re: Appointment confirmation')
+    expect(text).toContain('Sounds good, see you Friday.')
+    expect(text).toMatch(/Message-ID: <mailx\./i)
+  })
+
+  it('validates recipients, hides foreign accounts, and reports SMTP failures', async () => {
+    const { cookie, accountId } = await setup()
+    const headers = { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' }
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/api/v1/messages/send',
+      headers,
+      payload: { accountId, to: 'not-an-email', subject: 'x', text: 'y' },
+    })
+    expect(bad.statusCode).toBe(400)
+    const foreign = await app.inject({
+      method: 'POST',
+      url: '/api/v1/messages/send',
+      headers,
+      payload: { accountId: 'acc_missing', to: 'a@example.com', subject: 'x', text: 'y' },
+    })
+    expect(foreign.statusCode).toBe(404)
+    failSend = true
+    const failed = await app.inject({
+      method: 'POST',
+      url: '/api/v1/messages/send',
+      headers,
+      payload: { accountId, to: 'a@example.com', subject: 'x', text: 'y' },
+    })
+    expect(failed.statusCode).toBe(502)
+    expect(gateway.appended).toHaveLength(0)
+  })
+
+  it('returns the conversation for a thread, including replies with References', async () => {
+    const { cookie, accountId } = await setup()
+    const inboxFolder = gateway.store.folders.find((f) => f.path === 'INBOX')
+    if (inboxFolder) {
+      inboxFolder.uidNext = 5
+      inboxFolder.totalCount = 4
+    }
+    gateway.store.envelopes.INBOX?.push(
+      env(4, 'Re: Appointment confirmation', {
+        messageId: '<reply4@example.com>',
+        inReplyTo: '<msg2@example.com>',
+        references: ['<msg2@example.com>'],
+        flags: ['\\Seen'],
+      }),
+    )
+    await engine.syncAccount(accountId)
+    const folders = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/accounts/${accountId}/folders`,
+        headers: { cookie },
+      })
+    ).json().data.folders
+    const inboxId = folders.find((f: { role: string }) => f.role === 'inbox').id
+    const list = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/folders/${inboxId}/messages`,
+        headers: { cookie },
+      })
+    ).json().data.items
+    const root = list.find((m: { subject: string }) => m.subject === 'Appointment confirmation')
+    const reply = list.find((m: { subject: string }) => m.subject === 'Re: Appointment confirmation')
+    expect(root).toBeTruthy()
+    expect(reply).toBeTruthy()
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/messages/${reply.id}/thread`,
+      headers: { cookie },
+    })
+    expect(res.statusCode).toBe(200)
+    const items = res.json().data.items
+    expect(items.map((m: { subject: string }) => m.subject)).toEqual([
+      'Appointment confirmation',
+      'Re: Appointment confirmation',
+    ])
+    const rootThread = await app.inject({
+      method: 'GET',
+      url: `/api/v1/messages/${root.id}/thread`,
+      headers: { cookie },
+    })
+    expect(rootThread.json().data.items).toHaveLength(2)
   })
 })

@@ -3,6 +3,7 @@ import {
   ERROR_CODES,
   connectAccountRequestSchema,
   readMessageRequestSchema,
+  sendMessageRequestSchema,
 } from '@mailx/contract'
 import {
   displayNameFromEmail,
@@ -26,6 +27,7 @@ import {
   listAttachmentsForMessage,
   listFolders,
   listMessages,
+  listMessagesForAccount,
   replaceAttachments,
   updateAccountCredentials,
   updateMessageBody,
@@ -49,6 +51,13 @@ import {
 } from '../serialize-mail.ts'
 import type { SyncEngine } from '../mail/sync.ts'
 import { credentialsFromAccount, type MailGateway } from '../mail/types.ts'
+import {
+  buildRawMessage,
+  messageIdFor,
+  parseRecipients,
+  sendRawViaSmtp,
+  type RawMailer,
+} from '../mail/send.ts'
 
 export type MailRouteDeps = {
   db: Db
@@ -56,6 +65,7 @@ export type MailRouteDeps = {
   now: () => number
   gateway: MailGateway
   engine?: SyncEngine
+  sendRaw?: RawMailer
   authDeps: AuthDeps
 }
 
@@ -110,6 +120,9 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         imapHost: ZOHO_MAIL.imapHost,
         imapPort: ZOHO_MAIL.imapPort,
         imapSecure: ZOHO_MAIL.imapSecure,
+        smtpHost: ZOHO_MAIL.smtpHost,
+        smtpPort: ZOHO_MAIL.smtpPort,
+        smtpSecure: ZOHO_MAIL.smtpSecure,
         username: email,
         password,
       })
@@ -313,6 +326,157 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       ok: true,
       data: { message: serializeMessageDetail(updated, attachments) },
     })
+  })
+
+  // ── Send (M2) ──────────────────────────────────────────────────────────────
+  app.post(`${API_PREFIX}/messages/send`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const parsed = parseBody(sendMessageRequestSchema, req.body)
+    if (!parsed.ok) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Invalid request body.', parsed.details)
+    }
+    const body = parsed.data
+    const account = findAccountForUser(db, body.accountId, user.id)
+    if (!account) return fail(reply, 404, ERROR_CODES.notFound, 'Account not found.')
+    const to = parseRecipients(body.to)
+    if (to.length === 0) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Add at least one valid recipient.', {
+        issues: [{ path: 'to', message: 'Enter a valid email address.' }],
+      })
+    }
+    const cc = parseRecipients(body.cc)
+    const bcc = parseRecipients(body.bcc)
+    if (to.length + cc.length + bcc.length > 100) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Too many recipients.')
+    }
+    const ts = now()
+    const messageId = messageIdFor(ts, account.email)
+    const normRfcId = (value: string | null | undefined): string | null => {
+      if (!value) return null
+      const angle = /<([^<>]+)>/.exec(value)
+      const inner = (angle?.[1] ?? value).trim().toLowerCase()
+      return inner || null
+    }
+    const inheritedReferences: string[] = []
+    if (body.inReplyTo) {
+      const parentId = normRfcId(body.inReplyTo)
+      const parent = parentId
+        ? listMessagesForAccount(db, account.id).find(
+            (row) => normRfcId(row.messageId) === parentId,
+          )
+        : undefined
+      if (parent) {
+        inheritedReferences.push(...parent.references, ...(parent.messageId ? [parent.messageId] : []))
+      }
+    }
+    const references = [
+      ...new Set([
+        ...(body.references ?? []),
+        ...inheritedReferences,
+        ...(body.inReplyTo ? [body.inReplyTo] : []),
+      ]),
+    ]
+    const raw = await buildRawMessage({
+      fromEmail: account.email,
+      fromName: account.displayName || undefined,
+      to,
+      cc,
+      bcc,
+      subject: body.subject?.trim() ?? '',
+      text: body.text,
+      messageId,
+      inReplyTo: body.inReplyTo || undefined,
+      references,
+      dateMs: ts,
+    })
+    const creds = credentialsFromAccount(account)
+    const sendRaw = deps.sendRaw ?? sendRawViaSmtp
+    try {
+      await sendRaw(creds, raw, {
+        from: account.email,
+        to: [...to, ...cc, ...bcc].map((address) => address.email),
+      })
+    } catch (err) {
+      req.log.error({ err, accountId: account.id }, 'mail send failed at SMTP')
+      return fail(
+        reply,
+        502,
+        ERROR_CODES.upstreamError,
+        'Zoho Mail rejected the message. Check the recipients and try again.',
+      )
+    }
+
+    let savedToSent = false
+    try {
+      const sentFolder =
+        listFolders(db, account.id).find((folder) => folder.role === 'sent') ?? {
+          path: 'Sent',
+        }
+      await gateway.appendMessage(creds, sentFolder.path, raw, ['\\Seen'])
+      savedToSent = true
+      if (deps.engine) {
+        void deps.engine.syncAccount(account.id).catch(() => undefined)
+      }
+    } catch (err) {
+      req.log.warn({ err, accountId: account.id }, 'mail sent but Sent append failed')
+    }
+    return reply.send({ ok: true, data: { sent: true, savedToSent } })
+  })
+
+  // ── Conversation thread (M2) ───────────────────────────────────────────────
+  app.get(`${API_PREFIX}/messages/:id/thread`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const { id } = req.params as IdParam
+    const message = id ? getMessageForUser(db, id, user.id) : undefined
+    if (!message) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    const folders = listFolders(db, message.accountId)
+    const roleByFolder = new Map(folders.map((folder) => [folder.id, folder.role]))
+    const norm = (value: string | null | undefined): string | null => {
+      if (!value) return null
+      const trimmed = value.trim()
+      if (!trimmed) return null
+      const angle = /<([^<>]+)>/.exec(trimmed)
+      const inner = (angle?.[1] ?? trimmed).trim().toLowerCase()
+      return inner.length > 0 ? inner : null
+    }
+    const rows = listMessagesForAccount(db, message.accountId)
+    const byMessageId = new Map<string, Message>()
+    for (const row of rows) {
+      const key = norm(row.messageId)
+      if (key && !byMessageId.has(key)) byMessageId.set(key, row)
+    }
+    const keyOf = (row: Message): string => {
+      let key = row.threadId ?? norm(row.messageId) ?? row.id
+      const seen = new Set<string>()
+      for (let hop = 0; hop < 25; hop += 1) {
+        if (seen.has(key)) break
+        seen.add(key)
+        const parent = byMessageId.get(key)
+        if (!parent) break
+        const next = parent.threadId ?? norm(parent.messageId) ?? parent.id
+        if (next === key) break
+        key = next
+      }
+      return key
+    }
+    const targetKey = keyOf(message)
+    const hiddenRoles = new Set(['trash', 'spam'])
+    const targetRole = roleByFolder.get(message.folderId) ?? 'other'
+    const dedup = new Map<string, Message>()
+    for (const row of rows) {
+      if (keyOf(row) !== targetKey) continue
+      const role = roleByFolder.get(row.folderId) ?? 'other'
+      if (hiddenRoles.has(role) && role !== targetRole) continue
+      const dedupKey = norm(row.messageId) ?? row.id
+      if (!dedup.has(dedupKey)) dedup.set(dedupKey, row)
+    }
+    const items = [...dedup.values()]
+      .sort((a, b) => a.dateMs - b.dateMs || a.id.localeCompare(b.id))
+      .slice(-100)
+      .map(serializeMessageSummary)
+    return reply.send({ ok: true, data: { items } })
   })
 
   // ── Attachments ────────────────────────────────────────────────────────────

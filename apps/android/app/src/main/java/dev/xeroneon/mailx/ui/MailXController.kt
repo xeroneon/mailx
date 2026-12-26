@@ -11,6 +11,7 @@ import dev.xeroneon.mailx.data.FolderDto
 import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
 import dev.xeroneon.mailx.data.MessageSummaryDto
+import dev.xeroneon.mailx.data.SendMessageRequest
 import dev.xeroneon.mailx.domain.AuthRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class Boot { Checking, SignedOut, SignedIn }
+
+data class ComposeDraft(
+    val title: String = "Compose",
+    val to: String = "",
+    val cc: String = "",
+    val subject: String = "",
+    val text: String = "",
+    val inReplyTo: String? = null,
+)
 
 /**
  * State holder for the native app: session → connected Zoho account → folders →
@@ -54,6 +64,14 @@ class MailXController(private val app: MailXApplication) {
     var refreshing by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
+        private set
+    var thread by mutableStateOf<List<MessageSummaryDto>>(emptyList())
+        private set
+    var composer by mutableStateOf<ComposeDraft?>(null)
+        private set
+    var sending by mutableStateOf(false)
+        private set
+    var sentNotice by mutableStateOf<String?>(null)
         private set
 
     val origin: String
@@ -95,6 +113,99 @@ class MailXController(private val app: MailXApplication) {
 
     fun openMessageAsync(id: String) {
         scope.launch { openMessage(id) }
+    }
+
+    fun openCompose() {
+        error = null
+        composer = ComposeDraft()
+    }
+
+    fun closeComposer() {
+        if (!sending) composer = null
+    }
+
+    fun openReply(mode: String) {
+        val detail = selectedMessage ?: return
+        error = null
+        val from = detail.from.firstOrNull()
+        val fromLabel = from?.let { if (it.name.isNotBlank()) "${it.name} <${it.email}>" else it.email }.orEmpty()
+        val ownEmail = account?.email.orEmpty().lowercase()
+        val ccList = if (mode == "replyAll") {
+            (detail.to + detail.cc)
+                .filter { it.email.lowercase() != ownEmail && it.email.lowercase() != from?.email?.lowercase() }
+                .joinToString(", ") { if (it.name.isNotBlank()) "${it.name} <${it.email}>" else it.email }
+        } else ""
+        val quote = detail.bodyText.orEmpty()
+        val body = if (mode == "forward") {
+            buildString {
+                append("\n\n---------- Forwarded message ----------\n")
+                append("From: ").append(fromLabel).append('\n')
+                append("Date: ").append(detail.date).append('\n')
+                append("Subject: ").append(detail.subject).append('\n')
+                append("To: ").append(detail.to.joinToString(", ") { it.email }).append("\n\n")
+                append(quote)
+            }
+        } else {
+            buildString {
+                append("\n\nOn ").append(detail.date).append(", ").append(fromLabel).append(" wrote:\n")
+                quote.split('\n').forEach { append("> ").append(it).append('\n') }
+            }
+        }
+        val subject = if (mode == "forward") {
+            if (detail.subject.trim().startsWith("fwd:", ignoreCase = true)) detail.subject else "Fwd: ${detail.subject}"
+        } else {
+            if (detail.subject.trim().startsWith("re:", ignoreCase = true)) detail.subject else "Re: ${detail.subject}"
+        }
+        composer = ComposeDraft(
+            title = if (mode == "forward") "Forward" else if (mode == "replyAll") "Reply all" else "Reply",
+            to = if (mode == "forward") "" else fromLabel,
+            cc = ccList,
+            subject = subject,
+            text = body,
+            inReplyTo = if (mode == "forward") null else detail.messageId,
+        )
+    }
+
+    fun sendAsync(draft: ComposeDraft) {
+        if (sending) return
+        val o = origin
+        val t = token()
+        val acc = account
+        if (t == null || acc == null) {
+            error = "You are not signed in."
+            return
+        }
+        if (draft.to.trim().isEmpty()) {
+            error = "Add at least one recipient."
+            return
+        }
+        sending = true
+        error = null
+        scope.launch {
+            val request = SendMessageRequest(
+                accountId = acc.id,
+                to = draft.to.trim(),
+                cc = draft.cc.trim().ifBlank { null },
+                subject = draft.subject,
+                text = draft.text,
+                inReplyTo = draft.inReplyTo,
+            )
+            when (val res = app.api.sendMessage(o, t, request)) {
+                is ApiResult.Ok -> {
+                    sending = false
+                    composer = null
+                    sentNotice = "Message sent through Zoho Mail."
+                    delay(1800)
+                    loadFolders()
+                    delay(4000)
+                    sentNotice = null
+                }
+                is ApiResult.Err -> {
+                    sending = false
+                    error = res.message
+                }
+            }
+        }
     }
 
     suspend fun start() {
@@ -157,6 +268,9 @@ class MailXController(private val app: MailXApplication) {
         messagesTotal = 0
         selectedMessage = null
         error = null
+        thread = emptyList()
+        composer = null
+        sentNotice = null
         boot = Boot.SignedOut
         busy = false
     }
@@ -239,6 +353,7 @@ class MailXController(private val app: MailXApplication) {
         if (id == selectedFolderId) return
         selectedFolderId = id
         selectedMessage = null
+        thread = emptyList()
         messages = emptyList()
         messagesTotal = 0
         error = null
@@ -255,6 +370,7 @@ class MailXController(private val app: MailXApplication) {
             openingMessage = false
             return
         }
+        thread = emptyList()
         when (val res = app.api.message(o, t, id)) {
             is ApiResult.Ok -> {
                 var detail = res.value.message
@@ -265,6 +381,10 @@ class MailXController(private val app: MailXApplication) {
                     }
                 }
                 selectedMessage = detail
+                when (val tr = app.api.thread(o, t, id)) {
+                    is ApiResult.Ok -> thread = tr.value.items
+                    is ApiResult.Err -> thread = listOf()
+                }
                 if (detail.seen) {
                     messages = messages.map { if (it.id == id) it.copy(seen = true) else it }
                     val folderId = selectedFolderId
@@ -286,6 +406,7 @@ class MailXController(private val app: MailXApplication) {
 
     fun closeMessage() {
         selectedMessage = null
+        thread = emptyList()
     }
 
     suspend fun refresh() {

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import dev.xeroneon.mailx.MailXApplication
 import dev.xeroneon.mailx.ui.components.LogoMark
 import dev.xeroneon.mailx.ui.screens.AuthScreen
+import dev.xeroneon.mailx.ui.screens.ComposeScreen
 import dev.xeroneon.mailx.ui.screens.ConnectScreen
 import dev.xeroneon.mailx.ui.screens.MailScreen
 import dev.xeroneon.mailx.ui.theme.LocalMx
@@ -35,7 +36,14 @@ fun MailXApp(app: MailXApplication) {
                 Boot.Checking -> SplashScreen()
                 Boot.SignedOut -> AuthScreen(controller)
                 Boot.SignedIn -> {
-                    if (controller.account == null) ConnectScreen(controller) else MailScreen(controller)
+                    val draft = controller.composer
+                    if (draft != null) {
+                        ComposeScreen(controller, draft)
+                    } else if (controller.account == null) {
+                        ConnectScreen(controller)
+                    } else {
+                        MailScreen(controller)
+                    }
                 }
             }
         }

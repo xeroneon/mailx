@@ -132,6 +132,7 @@ data class MessageSummaryDto(
 data class MessageDetailDto(
     val id: String,
     val folderId: String = "",
+    val messageId: String? = null,
     val subject: String = "",
     val from: List<AddressDto> = emptyList(),
     val to: List<AddressDto> = emptyList(),
@@ -169,3 +170,23 @@ data class SyncData(
     val started: Boolean = false,
     val syncing: Boolean = false,
 )
+
+// ── Compose + threads (M2) ──────────────────────────────────────────────────
+@Serializable
+data class SendMessageRequest(
+    val accountId: String,
+    val to: String,
+    val cc: String? = null,
+    val subject: String? = null,
+    val text: String,
+    val inReplyTo: String? = null,
+)
+
+@Serializable
+data class SendResult(
+    val sent: Boolean = true,
+    val savedToSent: Boolean = true,
+)
+
+@Serializable
+data class ThreadData(val items: List<MessageSummaryDto> = emptyList())

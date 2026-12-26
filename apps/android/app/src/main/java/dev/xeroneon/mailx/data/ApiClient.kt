@@ -130,6 +130,20 @@ class ApiClient(
         executeData(postJson(origin, "/api/v1/messages/$id/read", token, body), MessageData.serializer())
     }
 
+    suspend fun thread(origin: String, token: String, id: String): ApiResult<ThreadData> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/messages/$id/thread", token), ThreadData.serializer())
+        }
+
+    suspend fun sendMessage(
+        origin: String,
+        token: String,
+        request: SendMessageRequest,
+    ): ApiResult<SendResult> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(SendMessageRequest.serializer(), request)
+        executeData(postJson(origin, "/api/v1/messages/send", token, body), SendResult.serializer())
+    }
+
     // ── Plumbing ───────────────────────────────────────────────────────────
 
     private fun get(origin: String, path: String, token: String): Request {

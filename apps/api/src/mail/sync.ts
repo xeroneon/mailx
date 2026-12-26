@@ -170,8 +170,10 @@ export class SyncEngine {
                   messageId: env.messageId,
                   threadId: threadRootKey({
                     messageId: env.messageId,
+                    references: env.references ?? [],
                     inReplyTo: env.inReplyTo,
                   }),
+                  references: env.references ?? [],
                   inReplyTo: env.inReplyTo,
                   subject: env.subject || '(no subject)',
                   from: env.from,

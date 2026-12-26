@@ -82,6 +82,22 @@ function envelopeAddresses(field: unknown): MailAddress[] {
   return out
 }
 
+function parseReferencesHeader(headers: unknown): string[] {
+  if (!Buffer.isBuffer(headers)) return []
+  const unfolded = headers
+    .toString('utf8')
+    .replace(/\r?\n[ \t]+/g, ' ')
+    .split(/\r?\n/)
+    .filter((line) => /^references:/i.test(line))
+    .map((line) => line.replace(/^references:/i, '').trim())
+    .join(' ')
+  return unfolded
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.startsWith('<') && token.endsWith('>'))
+    .slice(0, 50)
+}
+
 function mapEnvelope(msg: FetchMessageObject): RemoteEnvelope {
   const env = msg.envelope
   const from = envelopeAddresses(env?.from)
@@ -103,6 +119,7 @@ function mapEnvelope(msg: FetchMessageObject): RemoteEnvelope {
     internalDateMs: internalDateMs !== null && Number.isFinite(internalDateMs) ? internalDateMs : null,
     messageId: env?.messageId ?? null,
     inReplyTo: env?.inReplyTo ?? null,
+    references: parseReferencesHeader((msg as { headers?: unknown }).headers),
     subject,
     from,
     to,
@@ -186,7 +203,8 @@ export class ImapflowGateway implements MailGateway {
           flags: true,
           internalDate: true,
           size: true,
-        } as const
+          headers: ['references'],
+        }
         for await (const msg of client.fetch(`${fromUid}:${toUid}`, query, { uid: true })) {
           out.push(mapEnvelope(msg))
         }
@@ -234,6 +252,29 @@ export class ImapflowGateway implements MailGateway {
       } finally {
         lock.release()
       }
+    })
+  }
+
+  async appendMessage(
+    account: AccountCredentials,
+    path: string,
+    raw: Buffer,
+    flags: string[] = [],
+  ): Promise<{ uid: number | null }> {
+    return retryTransient(() => this.appendMessageOnce(account, path, raw, flags))
+  }
+
+  private async appendMessageOnce(
+    account: AccountCredentials,
+    path: string,
+    raw: Buffer,
+    flags: string[],
+  ): Promise<{ uid: number | null }> {
+    return withClient(account, async (client) => {
+      const result = await client.append(path, raw, flags)
+      if (!result || typeof result !== 'object') return { uid: null }
+      const uid = typeof result.uid === 'number' ? result.uid : null
+      return { uid }
     })
   }
 }

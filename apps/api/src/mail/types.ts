@@ -7,6 +7,9 @@ export type AccountCredentials = {
   imapHost: string
   imapPort: number
   imapSecure: boolean
+  smtpHost: string
+  smtpPort: number
+  smtpSecure: boolean
   username: string
   password: string
 }
@@ -17,6 +20,9 @@ export function credentialsFromAccount(account: MailAccount): AccountCredentials
     imapHost: account.imapHost,
     imapPort: account.imapPort,
     imapSecure: account.imapSecure,
+    smtpHost: account.smtpHost,
+    smtpPort: account.smtpPort,
+    smtpSecure: account.smtpSecure,
     username: account.username,
     password: account.password,
   }
@@ -40,6 +46,8 @@ export type RemoteEnvelope = {
   internalDateMs: number | null
   messageId: string | null
   inReplyTo: string | null
+  /** Message-ID chain from the References header, when the server returned it. */
+  references?: string[]
   subject: string
   from: MailAddress[]
   to: MailAddress[]
@@ -80,4 +88,11 @@ export interface MailGateway {
   /** Fetch the full message with BODY.PEEK[] (never sets \\Seen). */
   fetchBody(account: AccountCredentials, path: string, uid: number): Promise<RemoteBody | null>
   setSeen(account: AccountCredentials, path: string, uid: number, seen: boolean): Promise<void>
+  /** Append a raw RFC 5322 message to a mailbox (e.g. Sent copy, drafts). */
+  appendMessage(
+    account: AccountCredentials,
+    path: string,
+    raw: Buffer,
+    flags?: string[],
+  ): Promise<{ uid: number | null }>
 }

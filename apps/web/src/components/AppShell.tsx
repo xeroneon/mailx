@@ -10,7 +10,9 @@ import {
   apiMarkRead,
   apiMessage,
   apiMessages,
+  apiSendMessage,
   apiSyncAccount,
+  apiThread,
   attachmentUrl,
 } from '~/lib/api'
 import { formatBytes, formatRelative, formatShortDate, initialsFromName } from '~/lib/format'
@@ -41,6 +43,27 @@ function senderLabel(from: MessageDetail['from'] | MessageDetail['to']): string 
 
 function addressList(list: MessageDetail['to']): string {
   return list.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join(', ')
+}
+
+function oneAddress(address: MessageDetail['from'][number]): string {
+  return address.name ? `${address.name} <${address.email}>` : address.email
+}
+
+function replySubject(subject: string): string {
+  return /^re:/i.test(subject.trim()) ? subject : `Re: ${subject}`
+}
+
+function forwardSubject(subject: string): string {
+  return /^(fwd|fw):/i.test(subject.trim()) ? subject : `Fwd: ${subject}`
+}
+
+type ComposerDraft = {
+  title: string
+  to: string
+  cc: string
+  subject: string
+  text: string
+  inReplyTo?: string | null
 }
 
 export function AppShell({ user }: { user: MeData['user'] }) {
@@ -263,6 +286,8 @@ function MailWorkspace({
   const [folderId, setFolderId] = useState<string | null>(null)
   const [messageId, setMessageId] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [composer, setComposer] = useState<ComposerDraft | null>(null)
+  const [sentNotice, setSentNotice] = useState<string | null>(null)
 
   const foldersQuery = useQuery({
     queryKey: ['folders', account.id],
@@ -293,6 +318,13 @@ function MailWorkspace({
     enabled: !!messageId,
   })
   const detail = messageQuery.data?.message ?? null
+
+  const threadQuery = useQuery({
+    queryKey: ['thread', messageId],
+    queryFn: () => apiThread(messageId as string),
+    enabled: !!messageId,
+  })
+  const threadItems = threadQuery.data?.items ?? []
 
   // Opening a message is the explicit user action that marks it read on Zoho.
   useEffect(() => {
@@ -336,6 +368,71 @@ function MailWorkspace({
     setMessageId(null)
   }
 
+  function openCompose() {
+    setComposer({ title: 'Compose', to: '', cc: '', subject: '', text: '', inReplyTo: null })
+  }
+
+  function openReply(current: MessageDetail, mode: 'reply' | 'replyAll' | 'forward') {
+    const from = current.from[0]
+    const ownEmail = account.email.toLowerCase()
+    const fromEmail = from ? oneAddress(from) : ''
+    const ccList =
+      mode === 'replyAll'
+        ? [...current.to, ...current.cc]
+            .filter(
+              (address) =>
+                address.email.toLowerCase() !== ownEmail &&
+                address.email.toLowerCase() !== (from?.email.toLowerCase() ?? ''),
+            )
+            .map(oneAddress)
+        : []
+    const quote = current.bodyText ?? ''
+    const quoted =
+      mode === 'forward'
+        ? [
+            '',
+            '',
+            '---------- Forwarded message ----------',
+            `From: ${fromEmail}`,
+            `Date: ${new Date(current.date).toLocaleString()}`,
+            `Subject: ${current.subject}`,
+            `To: ${addressList(current.to)}`,
+            '',
+            quote,
+          ].join('\n')
+        : [
+            '',
+            '',
+            `On ${new Date(current.date).toLocaleString()}, ${fromEmail} wrote:`,
+            ...quote.split('\n').map((line) => `> ${line}`),
+          ].join('\n')
+    setComposer({
+      title: mode === 'forward' ? 'Forward' : mode === 'replyAll' ? 'Reply all' : 'Reply',
+      to: mode === 'forward' ? '' : fromEmail,
+      cc: ccList.join(', '),
+      subject:
+        mode === 'forward' ? forwardSubject(current.subject) : replySubject(current.subject),
+      text: quoted,
+      inReplyTo: mode === 'forward' ? null : current.messageId,
+    })
+  }
+
+  async function handleSent() {
+    setComposer(null)
+    setSentNotice('Message sent through Zoho Mail.')
+    window.setTimeout(() => setSentNotice(null), 5000)
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['accounts'] }),
+      queryClient.invalidateQueries({ queryKey: ['folders', account.id] }),
+      folderId ? queryClient.invalidateQueries({ queryKey: ['messages', folderId] }) : null,
+    ])
+    window.setTimeout(() => {
+      void queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      if (folderId) void queryClient.invalidateQueries({ queryKey: ['messages', folderId] })
+    }, 3500)
+  }
+
   const items = messagesQuery.data?.items ?? []
   const total = messagesQuery.data?.total ?? activeFolder?.totalCount ?? 0
   const errorMessage =
@@ -362,6 +459,10 @@ function MailWorkspace({
             <span>{account.email}</span>
           </div>
         </div>
+
+        <button className="mx-btn mx-btn-primary mx-compose-btn" type="button" onClick={openCompose}>
+          Compose
+        </button>
 
         <nav className="mx-folders" aria-label="Folders">
           <p className="mx-folders-label">Zoho Mail</p>
@@ -456,6 +557,12 @@ function MailWorkspace({
           </label>
         </header>
 
+        {sentNotice ? (
+          <p className="mx-notice" role="status">
+            {sentNotice}
+          </p>
+        ) : null}
+
         {errorMessage ? (
           <p className="mx-error mx-inline-error" role="alert">
             {errorMessage}
@@ -541,6 +648,47 @@ function MailWorkspace({
               </div>
             </div>
 
+            <div className="mx-reader-actions">
+              <button
+                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                type="button"
+                onClick={() => openReply(detail, 'reply')}
+              >
+                Reply
+              </button>
+              <button
+                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                type="button"
+                onClick={() => openReply(detail, 'replyAll')}
+              >
+                Reply all
+              </button>
+              <button
+                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                type="button"
+                onClick={() => openReply(detail, 'forward')}
+              >
+                Forward
+              </button>
+            </div>
+
+            {threadItems.length > 1 ? (
+              <div className="mx-threadbar" aria-label="Conversation">
+                <span className="mx-thread-count">{threadItems.length} in conversation</span>
+                {threadItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`mx-thread-item${item.id === detail.id ? ' is-current' : ''}`}
+                    onClick={() => setMessageId(item.id)}
+                  >
+                    <span>{senderLabel(item.from)}</span>
+                    <small>{formatShortDate(Date.parse(item.date))}</small>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             {detail.attachments.length > 0 ? (
               <div className="mx-attachments">
                 {detail.attachments.map((att) => (
@@ -568,6 +716,158 @@ function MailWorkspace({
           </article>
         )}
       </section>
+
+      {composer ? (
+        <ComposerOverlay
+          key={`${composer.title}:${composer.inReplyTo ?? ''}:${composer.subject}:${composer.to}`}
+          accountId={account.id}
+          initial={composer}
+          onClose={() => setComposer(null)}
+          onSent={handleSent}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function ComposerOverlay({
+  accountId,
+  initial,
+  onClose,
+  onSent,
+}: {
+  accountId: string
+  initial: ComposerDraft
+  onClose: () => void
+  onSent: () => Promise<void>
+}) {
+  const [to, setTo] = useState(initial.to)
+  const [cc, setCc] = useState(initial.cc)
+  const [subject, setSubject] = useState(initial.subject)
+  const [text, setText] = useState(initial.text)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    if (!to.trim()) {
+      setError('Add at least one recipient.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await apiSendMessage({
+        accountId,
+        to: to.trim(),
+        cc: cc.trim() || undefined,
+        subject,
+        text,
+        inReplyTo: initial.inReplyTo || undefined,
+      })
+      if (!result.savedToSent) {
+        // Sent to Zoho but the Sent-folder copy failed; still delivered.
+      }
+      await onSent()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not send the message.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mx-modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <div
+        className="mx-composer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={initial.title}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="mx-composer-head">
+          <strong>{initial.title}</strong>
+          <button
+            type="button"
+            className="mx-composer-close"
+            aria-label="Close composer"
+            onClick={onClose}
+            disabled={busy}
+          >
+            ×
+          </button>
+        </div>
+        <form className="mx-form mx-composer-form" onSubmit={submit} noValidate>
+          <label className="mx-field">
+            <span>To</span>
+            <input
+              className="mx-input"
+              name="to"
+              type="text"
+              placeholder="name@example.com, other@example.com"
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+              disabled={busy}
+              required
+            />
+          </label>
+          <label className="mx-field">
+            <span>Cc</span>
+            <input
+              className="mx-input"
+              name="cc"
+              type="text"
+              placeholder="Optional"
+              value={cc}
+              onChange={(event) => setCc(event.target.value)}
+              disabled={busy}
+            />
+          </label>
+          <label className="mx-field">
+            <span>Subject</span>
+            <input
+              className="mx-input"
+              name="subject"
+              type="text"
+              placeholder="Subject"
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+              disabled={busy}
+            />
+          </label>
+          <label className="mx-field">
+            <span>Message</span>
+            <textarea
+              className="mx-input mx-composer-text"
+              name="text"
+              rows={10}
+              placeholder="Write your message…"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              disabled={busy}
+            />
+          </label>
+          {error ? (
+            <p className="mx-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <div className="mx-composer-actions">
+            <button
+              type="button"
+              className="mx-btn mx-btn-ghost"
+              onClick={onClose}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="mx-btn mx-btn-primary" disabled={busy}>
+              {busy ? 'Sending…' : 'Send'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

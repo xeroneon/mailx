@@ -4,6 +4,7 @@ import type {
   MeData,
   MessageDetail,
   MessageSummary,
+  SendMessageInput,
 } from '@mailx/contract'
 
 export class ApiError extends Error {
@@ -97,6 +98,17 @@ export const apiMessage = (messageId: string) =>
   apiRequest<{ message: MessageDetail }>(
     `/api/v1/messages/${encodeURIComponent(messageId)}`,
   )
+
+export const apiThread = (messageId: string) =>
+  apiRequest<{ items: MessageSummary[] }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}/thread`,
+  )
+
+export const apiSendMessage = (input: SendMessageInput) =>
+  apiRequest<{ sent: true; savedToSent: boolean }>('/api/v1/messages/send', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
 
 export const apiMarkRead = (messageId: string, read = true) =>
   apiRequest<{ message: MessageDetail }>(

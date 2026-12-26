@@ -857,6 +857,14 @@ export function listMessages(
   return rows.map(toMessage)
 }
 
+/** All messages for an account (thread resolution / internal views). */
+export function listMessagesForAccount(db: Db, accountId: string): Message[] {
+  const rows = db
+    .prepare('SELECT * FROM messages WHERE account_id = ? ORDER BY date_ms ASC, uid ASC')
+    .all(accountId) as MessageRow[]
+  return rows.map(toMessage)
+}
+
 export function getMessageForUser(db: Db, messageId: string, userId: string): Message | undefined {
   const row = db
     .prepare(
