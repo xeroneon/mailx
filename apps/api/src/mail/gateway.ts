@@ -35,6 +35,27 @@ async function withClient<T>(account: AccountCredentials, fn: (client: ImapFlow)
   }
 }
 
+function isTransient(err: unknown): boolean {
+  const message = (err instanceof Error ? err.message : String(err)).toLowerCase()
+  return (
+    message.includes('unexpected close') ||
+    message.includes('connection closed') ||
+    message.includes('econnreset') ||
+    message.includes('socket') ||
+    message.includes('timeout')
+  )
+}
+
+/** Zoho occasionally closes an idle/fresh connection; retry once on transport errors. */
+async function retryTransient<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (err) {
+    if (!isTransient(err)) throw err
+    return fn()
+  }
+}
+
 function num(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (typeof value === 'bigint') return Number(value)
@@ -100,10 +121,14 @@ function mapEnvelope(msg: FetchMessageObject): RemoteEnvelope {
  */
 export class ImapflowGateway implements MailGateway {
   async verifyLogin(account: AccountCredentials): Promise<void> {
-    await withClient(account, async () => undefined)
+    await retryTransient(() => withClient(account, async () => undefined))
   }
 
   async listFolders(account: AccountCredentials): Promise<RemoteFolder[]> {
+    return retryTransient(() => this.listFoldersOnce(account))
+  }
+
+  private async listFoldersOnce(account: AccountCredentials): Promise<RemoteFolder[]> {
     return withClient(account, async (client) => {
       const mailboxes = await client.list()
       const folders: RemoteFolder[] = []
@@ -142,6 +167,15 @@ export class ImapflowGateway implements MailGateway {
     toUid: number,
   ): Promise<RemoteEnvelope[]> {
     if (toUid < fromUid) return []
+    return retryTransient(() => this.fetchEnvelopesOnce(account, path, fromUid, toUid))
+  }
+
+  private async fetchEnvelopesOnce(
+    account: AccountCredentials,
+    path: string,
+    fromUid: number,
+    toUid: number,
+  ): Promise<RemoteEnvelope[]> {
     return withClient(account, async (client) => {
       const lock = await client.getMailboxLock(path, { readOnly: true })
       try {
@@ -164,6 +198,10 @@ export class ImapflowGateway implements MailGateway {
   }
 
   async fetchBody(account: AccountCredentials, path: string, uid: number) {
+    return retryTransient(() => this.fetchBodyOnce(account, path, uid))
+  }
+
+  private async fetchBodyOnce(account: AccountCredentials, path: string, uid: number) {
     return withClient(account, async (client) => {
       const lock = await client.getMailboxLock(path, { readOnly: true })
       try {
@@ -179,6 +217,15 @@ export class ImapflowGateway implements MailGateway {
   }
 
   async setSeen(account: AccountCredentials, path: string, uid: number, seen: boolean): Promise<void> {
+    await retryTransient(() => this.setSeenOnce(account, path, uid, seen))
+  }
+
+  private async setSeenOnce(
+    account: AccountCredentials,
+    path: string,
+    uid: number,
+    seen: boolean,
+  ): Promise<void> {
     await withClient(account, async (client) => {
       const lock = await client.getMailboxLock(path)
       try {

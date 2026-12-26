@@ -464,6 +464,53 @@ describe('sync + read routes', () => {
     expect(accounts.json().data.accounts[0].lastSyncAt).toBe(new Date(nowMs).toISOString())
   })
 
+  it('keeps going when one folder fails and reports the folder error', async () => {
+    const original = gateway.fetchEnvelopes.bind(gateway)
+    gateway.fetchEnvelopes = async (account, path, from, to) => {
+      if (path === 'INBOX') throw new Error('Unexpected close')
+      return original(account, path, from, to)
+    }
+    const { cookie } = await signup()
+    const res = await connect(cookie)
+    const accountId = res.json().data.account.id as string
+    await engine.syncAccount(accountId)
+
+    const accounts = await app.inject({ method: 'GET', url: '/api/v1/accounts', headers: { cookie } })
+    expect(accounts.json().data.accounts[0].lastSyncError).toContain('INBOX')
+    const folders = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/accounts/${accountId}/folders`,
+        headers: { cookie },
+      })
+    ).json().data.folders
+    const inbox = folders.find((f: { path: string }) => f.path === 'INBOX')
+    const notification = folders.find((f: { path: string }) => f.path === 'Notification')
+    expect(inbox.lastSyncedAt).toBeNull()
+    expect(notification.lastSyncedAt).not.toBeNull()
+    const notifList = await app.inject({
+      method: 'GET',
+      url: `/api/v1/folders/${notification.id}/messages`,
+      headers: { cookie },
+    })
+    expect(notifList.json().data.items.map((m: { subject: string }) => m.subject)).toContain(
+      'Security alert',
+    )
+
+    // Once the connection recovers, INBOX catches up on the next sweep.
+    gateway.fetchEnvelopes = original
+    await engine.syncAccount(accountId)
+    const after = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/accounts/${accountId}/folders`,
+        headers: { cookie },
+      })
+    ).json().data.folders
+    const inboxAfter = after.find((f: { path: string }) => f.path === 'INBOX')
+    expect(inboxAfter.lastSyncedAt).not.toBeNull()
+  })
+
   it('isolates accounts, folders, messages and attachments per user', async () => {
     const { cookie, accountId } = await setupSynced()
     const folders = (

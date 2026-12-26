@@ -109,6 +109,7 @@ export class SyncEngine {
           ),
         )
 
+      const folderErrors: string[] = []
       const existingByPath = new Map(listFolders(this.db, accountId).map((f) => [f.path, f]))
       const seenPaths = new Set<string>()
       const syncedAt = this.now()
@@ -145,6 +146,7 @@ export class SyncEngine {
           now: syncedAt,
         })
 
+        let fetchError: string | null = null
         const uidNext = remote.uidNext
         if (uidNext !== null) {
           const end = uidNext - 1
@@ -156,46 +158,58 @@ export class SyncEngine {
           }
 
           if (start !== null && start <= end) {
-            const envelopes = await this.gateway.fetchEnvelopes(creds, remote.path, start, end)
-            for (const env of envelopes) {
-              const dateMs = env.dateMs ?? env.internalDateMs ?? syncedAt
-              insertMessage(this.db, {
-                id: newId('msg'),
-                accountId,
-                folderId: folder.id,
-                uid: env.uid,
-                messageId: env.messageId,
-                threadId: threadRootKey({
+            try {
+              const envelopes = await this.gateway.fetchEnvelopes(creds, remote.path, start, end)
+              for (const env of envelopes) {
+                const dateMs = env.dateMs ?? env.internalDateMs ?? syncedAt
+                insertMessage(this.db, {
+                  id: newId('msg'),
+                  accountId,
+                  folderId: folder.id,
+                  uid: env.uid,
                   messageId: env.messageId,
+                  threadId: threadRootKey({
+                    messageId: env.messageId,
+                    inReplyTo: env.inReplyTo,
+                  }),
                   inReplyTo: env.inReplyTo,
-                }),
-                inReplyTo: env.inReplyTo,
-                subject: env.subject || '(no subject)',
-                from: env.from,
-                to: env.to,
-                cc: env.cc,
-                dateMs,
-                internalDateMs: env.internalDateMs,
-                sizeBytes: env.sizeBytes,
-                flags: env.flags,
-                seen: isSeenFlags(env.flags),
-                starred: hasFlag(env.flags, '\\Flagged'),
-                flagged: hasFlag(env.flags, '\\Flagged'),
-                answered: hasFlag(env.flags, '\\Answered'),
-                snippet: '',
-                now: syncedAt,
-              })
+                  subject: env.subject || '(no subject)',
+                  from: env.from,
+                  to: env.to,
+                  cc: env.cc,
+                  dateMs,
+                  internalDateMs: env.internalDateMs,
+                  sizeBytes: env.sizeBytes,
+                  flags: env.flags,
+                  seen: isSeenFlags(env.flags),
+                  starred: hasFlag(env.flags, '\\Flagged'),
+                  flagged: hasFlag(env.flags, '\\Flagged'),
+                  answered: hasFlag(env.flags, '\\Answered'),
+                  snippet: '',
+                  now: syncedAt,
+                })
+              }
+            } catch (err) {
+              fetchError = err instanceof Error ? err.message : 'sync failed'
+              folderErrors.push(`${remote.path}: ${fetchError}`)
+              this.log(
+                { accountId, folder: remote.path, err: fetchError },
+                'mail folder sync failed',
+              )
             }
           }
         }
 
-        updateFolderSyncState(this.db, folder.id, {
-          uidValidity: remote.uidValidity,
-          uidNext: uidNext ?? folder.uidNext,
-          unreadCount: remote.unreadCount,
-          totalCount: remote.totalCount,
-          lastSyncedAt: syncedAt,
-        })
+        // Leave the folder cursor untouched on failure so the next sweep retries it.
+        if (fetchError === null) {
+          updateFolderSyncState(this.db, folder.id, {
+            uidValidity: remote.uidValidity,
+            uidNext: uidNext ?? folder.uidNext,
+            unreadCount: remote.unreadCount,
+            totalCount: remote.totalCount,
+            lastSyncedAt: syncedAt,
+          })
+        }
       }
 
       // Prune local folders that no longer exist on the server.
@@ -205,9 +219,12 @@ export class SyncEngine {
 
       setAccountSyncState(this.db, accountId, {
         lastSyncAt: syncedAt,
-        lastSyncError: null,
+        lastSyncError: folderErrors.length > 0 ? folderErrors.join('; ').slice(0, 300) : null,
       })
-      this.log({ accountId, folders: mapped.length }, 'mail sync complete')
+      this.log(
+        { accountId, folders: mapped.length, folderErrors: folderErrors.length },
+        'mail sync complete',
+      )
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Sync failed.'
       setAccountSyncState(this.db, accountId, {

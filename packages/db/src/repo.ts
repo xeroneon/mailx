@@ -594,7 +594,7 @@ export function upsertFolder(
        (id, account_id, name, path, delimiter, role, special_use, uid_validity, uid_next,
         unread_count, total_count, last_synced_at, sort_order)
      VALUES (@id, @accountId, @name, @path, @delimiter, @role, @specialUse, @uidValidity, @uidNext,
-             @unreadCount, @totalCount, @now, @sortOrder)
+             @unreadCount, @totalCount, NULL, @sortOrder)
      ON CONFLICT(account_id, path) DO UPDATE SET
        name = excluded.name,
        delimiter = excluded.delimiter,
@@ -604,7 +604,6 @@ export function upsertFolder(
        uid_next = excluded.uid_next,
        unread_count = excluded.unread_count,
        total_count = excluded.total_count,
-       last_synced_at = excluded.last_synced_at,
        sort_order = excluded.sort_order`,
   ).run({
     id: input.id,
