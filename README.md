@@ -15,7 +15,7 @@ sanitized HTML and attachment downloads. **M2 (complete):** compose, reply /
 reply-all / forward over Zoho SMTP, sent copies in Sent, replied messages
 threaded with `In-Reply-To`/`References`, a conversation view, and drafts
 saved/replaced/deleted in Zoho Drafts. Search and organization are M3. Signed APK:
-[`mailx-native-v1.1.1.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
+[`mailx-native-v1.1.2.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
 
 ## What's here
@@ -32,8 +32,10 @@ saved/replaced/deleted in Zoho Drafts. Search and organization are M3. Signed AP
   minSdk 26, compile/target 36): sign-in with masked password + eye toggle,
   revocable device bearer token in EncryptedSharedPreferences, connect Zoho
   screen, folder selector, message list + reader, compose and reply/reply-all/
-  forward with the conversation view. Signed releases go to
-  Forgejo `xeroneon/mailx-releases`; v1.1.1 is the latest release there.
+  forward with the conversation view and a card-based full-screen reader;
+  system Back returns from message/drawer/composer; closing the composer
+  auto-saves drafts. Signed releases go to
+  Forgejo `xeroneon/mailx-releases`; v1.1.2 is the latest release there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,

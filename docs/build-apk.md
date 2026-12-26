@@ -5,18 +5,20 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.1.1 latest (`android-v1.1.1`, release id 162) — M2 complete (compose, threads, drafts).**
-`mailx-native-v1.1.1.apk` (7,882,610 bytes, SHA-256
-`343e4e1d007e96b340fc3f6a90d8fa71d28e3aa6886a79fc37b4b81c74bcb9ae`,
-versionCode 10101, 13/13 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.1`
-— adds Drafts (save/update/edit/delete). v1.1.0 (id 161) added compose,
-reply/reply-all/forward, conversation view; v1.0.2 fixed the scope-cancel
-spinner hang; v1.0.1 fixed device-token login; v1.0.0 has the login bug — do
-not install. Same signing cert SHA-256
+**Status: v1.1.2 latest (`android-v1.1.2`, release id 165) — modern reader, Back button, auto-save drafts.**
+`mailx-native-v1.1.2.apk` (7,898,994 bytes, SHA-256
+`d949dca7127f1b668a34ab38163e9206f3e7e8a5d733fb37d03738ebe6167cad`,
+versionCode 10102, 14/14 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.2`
+— full-screen reader redesign (subject, pill action chips, avatar sender card,
+attachment chips, rounded body card, conversation card), Android system Back
+closes reader/drawer/composer instead of exiting, composer auto-saves drafts
+on close. v1.1.1 (id 162) added Drafts; v1.1.0 (id 161) compose/threads;
+v1.0.2 fixed the scope-cancel spinner hang; v1.0.1 fixed device-token login;
+v1.0.0 has the login bug — do not install. Same signing cert SHA-256
 `36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`.
-Earlier: v1.0.2 (id 159, 7,866,226 bytes, SHA-256
-`8ff1e0f57663493dc13190422e7e40f93055226c4fc1bc2b5024173725163138`).
+Earlier: v1.1.1 (162, SHA-256 `343e4e1d...74bcb9ae`), v1.0.2 (159, 7,866,226
+bytes, SHA-256 `8ff1e0f57663493dc13190422e7e40f93055226c4fc1bc2b5024173725163138`).
 Keystore at
 `~/.secrets/mailx/mailx.keystore` (PKCS12, alias `mailx`), signing env at
 `~/.secrets/xeroneon-mailx-android-signing.env` — back these up; all future

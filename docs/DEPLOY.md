@@ -55,7 +55,11 @@
   Save/Update draft and Delete draft. Drafts are IMAP `APPEND`ed to Zoho
   Drafts with `\Draft \Seen`; updates delete the previous draft UID found by
   Message-ID and append the new raw message with the same Message-ID; sending
-  an edited draft removes the draft (`draftMessageId` on send).
+  an edited draft removes the draft (`draftMessageId` on send). Closing the
+  composer (Cancel/Close, backdrop, Android Back) auto-saves drafts when there
+  is content, without a manual Save button; an unchanged existing draft closes
+  without rewriting. Android system Back closes the reader/drawer/composer
+  first instead of exiting the app (v1.1.2).
 
 ## Deploy / upgrade
 
