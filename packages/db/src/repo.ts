@@ -1,0 +1,673 @@
+/**
+ * Data-access helpers for MailX (docs/PLAN.md §2). Rows are mapped to
+ * camelCase objects here so API/web code never touches column names.
+ */
+import type { FolderRole, MailAddress } from '@mailx/core'
+import type { Db } from './db.ts'
+
+export type UserRole = 'admin' | 'user'
+export type UserStatus = 'active' | 'disabled'
+export type SessionKind = 'browser' | 'device'
+
+export type User = {
+  id: string
+  email: string
+  displayName: string
+  passwordHash: string
+  role: UserRole
+  status: UserStatus
+  createdAt: number
+}
+
+export type Session = {
+  id: string
+  userId: string
+  kind: SessionKind
+  deviceName: string | null
+  createdAt: number
+  lastUsedAt: number
+  expiresAt: number
+  revokedAt: number | null
+}
+
+export type MailAccount = {
+  id: string
+  userId: string
+  provider: 'zoho'
+  email: string
+  displayName: string
+  imapHost: string
+  imapPort: number
+  imapSecure: boolean
+  smtpHost: string
+  smtpPort: number
+  smtpSecure: boolean
+  username: string
+  /** Server-side secret; never serialized to a client. */
+  password: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type Folder = {
+  id: string
+  accountId: string
+  name: string
+  path: string
+  delimiter: string
+  role: FolderRole
+  specialUse: string | null
+  uidValidity: number | null
+  uidNext: number | null
+  unreadCount: number
+  totalCount: number
+  lastSyncedAt: number | null
+  sortOrder: number
+}
+
+export type Message = {
+  id: string
+  accountId: string
+  folderId: string
+  uid: number
+  messageId: string | null
+  threadId: string | null
+  references: string[]
+  inReplyTo: string | null
+  subject: string
+  from: MailAddress[]
+  to: MailAddress[]
+  cc: MailAddress[]
+  dateMs: number
+  internalDateMs: number | null
+  sizeBytes: number
+  flags: string[]
+  seen: boolean
+  starred: boolean
+  flagged: boolean
+  answered: boolean
+  hasAttachments: boolean
+  snippet: string
+  bodyText: string | null
+  bodyHtml: string | null
+  fetchedBodyAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+type UserRow = {
+  id: string
+  email: string
+  display_name: string
+  password_hash: string
+  role: UserRole
+  status: UserStatus
+  created_at: number
+}
+type SessionRow = {
+  id: string
+  token_hash: string
+  user_id: string
+  kind: SessionKind
+  device_name: string | null
+  created_at: number
+  last_used_at: number
+  expires_at: number
+  revoked_at: number | null
+}
+type AccountRow = {
+  id: string
+  user_id: string
+  provider: 'zoho'
+  email: string
+  display_name: string
+  imap_host: string
+  imap_port: number
+  imap_secure: number
+  smtp_host: string
+  smtp_port: number
+  smtp_secure: number
+  username: string
+  password: string
+  created_at: number
+  updated_at: number
+}
+type FolderRow = {
+  id: string
+  account_id: string
+  name: string
+  path: string
+  delimiter: string
+  role: FolderRole
+  special_use: string | null
+  uid_validity: number | null
+  uid_next: number | null
+  unread_count: number
+  total_count: number
+  last_synced_at: number | null
+  sort_order: number
+}
+type MessageRow = {
+  id: string
+  account_id: string
+  folder_id: string
+  uid: number
+  message_id: string | null
+  thread_id: string | null
+  references_json: string
+  in_reply_to: string | null
+  subject: string
+  from_json: string
+  to_json: string
+  cc_json: string
+  date_ms: number
+  internal_date_ms: number | null
+  size_bytes: number
+  flags_json: string
+  seen: number
+  starred: number
+  flagged: number
+  answered: number
+  has_attachments: number
+  snippet: string
+  body_text: string | null
+  body_html: string | null
+  fetched_body_at: number | null
+  created_at: number
+  updated_at: number
+}
+
+function toUser(row: UserRow): User {
+  return {
+    id: row.id,
+    email: row.email,
+    displayName: row.display_name,
+    passwordHash: row.password_hash,
+    role: row.role,
+    status: row.status,
+    createdAt: row.created_at,
+  }
+}
+
+function toSession(row: SessionRow): Session {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    kind: row.kind,
+    deviceName: row.device_name,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+    expiresAt: row.expires_at,
+    revokedAt: row.revoked_at,
+  }
+}
+
+function toAccount(row: AccountRow): MailAccount {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    provider: row.provider,
+    email: row.email,
+    displayName: row.display_name,
+    imapHost: row.imap_host,
+    imapPort: row.imap_port,
+    imapSecure: row.imap_secure === 1,
+    smtpHost: row.smtp_host,
+    smtpPort: row.smtp_port,
+    smtpSecure: row.smtp_secure === 1,
+    username: row.username,
+    password: row.password,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+function toFolder(row: FolderRow): Folder {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    name: row.name,
+    path: row.path,
+    delimiter: row.delimiter,
+    role: row.role,
+    specialUse: row.special_use,
+    uidValidity: row.uid_validity,
+    uidNext: row.uid_next,
+    unreadCount: row.unread_count,
+    totalCount: row.total_count,
+    lastSyncedAt: row.last_synced_at,
+    sortOrder: row.sort_order,
+  }
+}
+
+function parseJson<T>(raw: string, fallback: T): T {
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+function toMessage(row: MessageRow): Message {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    folderId: row.folder_id,
+    uid: row.uid,
+    messageId: row.message_id,
+    threadId: row.thread_id,
+    references: parseJson<string[]>(row.references_json, []),
+    inReplyTo: row.in_reply_to,
+    subject: row.subject,
+    from: parseJson<MailAddress[]>(row.from_json, []),
+    to: parseJson<MailAddress[]>(row.to_json, []),
+    cc: parseJson<MailAddress[]>(row.cc_json, []),
+    dateMs: row.date_ms,
+    internalDateMs: row.internal_date_ms,
+    sizeBytes: row.size_bytes,
+    flags: parseJson<string[]>(row.flags_json, []),
+    seen: row.seen === 1,
+    starred: row.starred === 1,
+    flagged: row.flagged === 1,
+    answered: row.answered === 1,
+    hasAttachments: row.has_attachments === 1,
+    snippet: row.snippet,
+    bodyText: row.body_text,
+    bodyHtml: row.body_html,
+    fetchedBodyAt: row.fetched_body_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+// ── Users ────────────────────────────────────────────────────────────────────
+export function countUsers(db: Db): number {
+  const row = db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }
+  return row.n
+}
+
+export function findUserByEmail(db: Db, email: string): User | undefined {
+  const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email) as UserRow | undefined
+  return row ? toUser(row) : undefined
+}
+
+export function getUser(db: Db, id: string): User | undefined {
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined
+  return row ? toUser(row) : undefined
+}
+
+export function createUser(
+  db: Db,
+  input: {
+    id: string
+    email: string
+    displayName: string
+    passwordHash: string
+    role?: UserRole
+    createdAt: number
+  },
+): User {
+  db.prepare(
+    `INSERT INTO users (id, email, display_name, password_hash, role, status, created_at)
+     VALUES (@id, @email, @displayName, @passwordHash, @role, 'active', @createdAt)`,
+  ).run({
+    id: input.id,
+    email: input.email,
+    displayName: input.displayName,
+    passwordHash: input.passwordHash,
+    role: input.role ?? (countUsers(db) === 0 ? 'admin' : 'user'),
+    createdAt: input.createdAt,
+  })
+  return getUser(db, input.id) as User
+}
+
+// ── Sessions ─────────────────────────────────────────────────────────────────
+export function createSession(
+  db: Db,
+  input: {
+    id: string
+    userId: string
+    tokenHash: string
+    kind: SessionKind
+    deviceName?: string | null
+    createdAt: number
+    expiresAt: number
+  },
+): Session {
+  db.prepare(
+    `INSERT INTO sessions
+       (id, token_hash, user_id, kind, device_name, created_at, last_used_at, expires_at)
+     VALUES (@id, @tokenHash, @userId, @kind, @deviceName, @createdAt, @createdAt, @expiresAt)`,
+  ).run({
+    id: input.id,
+    tokenHash: input.tokenHash,
+    userId: input.userId,
+    kind: input.kind,
+    deviceName: input.kind === 'device' ? (input.deviceName ?? null) : null,
+    createdAt: input.createdAt,
+    expiresAt: input.expiresAt,
+  })
+  const row = db.prepare('SELECT * FROM sessions WHERE id = ?').get(input.id) as SessionRow
+  return toSession(row)
+}
+
+export function findSessionWithUserByTokenHash(
+  db: Db,
+  tokenHash: string,
+): { session: Session; user: User } | undefined {
+  const row = db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(tokenHash) as
+    | SessionRow
+    | undefined
+  if (!row) return undefined
+  const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(row.user_id) as
+    | UserRow
+    | undefined
+  if (!userRow) return undefined
+  return { session: toSession(row), user: toUser(userRow) }
+}
+
+export function touchSession(db: Db, sessionId: string, nowMs: number, expiresAt: number): void {
+  db.prepare('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?').run(
+    nowMs,
+    expiresAt,
+    sessionId,
+  )
+}
+
+export function revokeSessionForUser(
+  db: Db,
+  sessionId: string,
+  userId: string,
+  nowMs: number,
+): number {
+  const result = db
+    .prepare('UPDATE sessions SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL')
+    .run(nowMs, sessionId, userId)
+  return result.changes
+}
+
+// ── Mail accounts ────────────────────────────────────────────────────────────
+export function createAccount(
+  db: Db,
+  input: {
+    id: string
+    userId: string
+    email: string
+    displayName: string
+    imapHost: string
+    imapPort: number
+    imapSecure?: boolean
+    smtpHost: string
+    smtpPort: number
+    smtpSecure?: boolean
+    username: string
+    password: string
+    now: number
+  },
+): MailAccount {
+  db.prepare(
+    `INSERT INTO accounts
+       (id, user_id, provider, email, display_name, imap_host, imap_port, imap_secure,
+        smtp_host, smtp_port, smtp_secure, username, password, created_at, updated_at)
+     VALUES (@id, @userId, 'zoho', @email, @displayName, @imapHost, @imapPort, @imapSecure,
+             @smtpHost, @smtpPort, @smtpSecure, @username, @password, @now, @now)`,
+  ).run({
+    id: input.id,
+    userId: input.userId,
+    email: input.email,
+    displayName: input.displayName,
+    imapHost: input.imapHost,
+    imapPort: input.imapPort,
+    imapSecure: input.imapSecure === false ? 0 : 1,
+    smtpHost: input.smtpHost,
+    smtpPort: input.smtpPort,
+    smtpSecure: input.smtpSecure === true ? 1 : 0,
+    username: input.username,
+    password: input.password,
+    now: input.now,
+  })
+  return findAccountForUser(db, input.id, input.userId) as MailAccount
+}
+
+export function findAccountForUser(
+  db: Db,
+  accountId: string,
+  userId: string,
+): MailAccount | undefined {
+  const row = db
+    .prepare('SELECT * FROM accounts WHERE id = ? AND user_id = ?')
+    .get(accountId, userId) as AccountRow | undefined
+  return row ? toAccount(row) : undefined
+}
+
+export function listAccountsForUser(db: Db, userId: string): MailAccount[] {
+  const rows = db
+    .prepare('SELECT * FROM accounts WHERE user_id = ? ORDER BY created_at ASC')
+    .all(userId) as AccountRow[]
+  return rows.map(toAccount)
+}
+
+// ── Folders ──────────────────────────────────────────────────────────────────
+export function upsertFolder(
+  db: Db,
+  input: {
+    id: string
+    accountId: string
+    name: string
+    path: string
+    delimiter?: string
+    role: FolderRole
+    specialUse?: string | null
+    uidValidity?: number | null
+    uidNext?: number | null
+    unreadCount?: number
+    totalCount?: number
+    sortOrder?: number
+    now: number
+  },
+): Folder {
+  db.prepare(
+    `INSERT INTO folders
+       (id, account_id, name, path, delimiter, role, special_use, uid_validity, uid_next,
+        unread_count, total_count, last_synced_at, sort_order)
+     VALUES (@id, @accountId, @name, @path, @delimiter, @role, @specialUse, @uidValidity, @uidNext,
+             @unreadCount, @totalCount, @now, @sortOrder)
+     ON CONFLICT(account_id, path) DO UPDATE SET
+       name = excluded.name,
+       delimiter = excluded.delimiter,
+       role = excluded.role,
+       special_use = excluded.special_use,
+       uid_validity = excluded.uid_validity,
+       uid_next = excluded.uid_next,
+       unread_count = excluded.unread_count,
+       total_count = excluded.total_count,
+       last_synced_at = excluded.last_synced_at,
+       sort_order = excluded.sort_order`,
+  ).run({
+    id: input.id,
+    accountId: input.accountId,
+    name: input.name,
+    path: input.path,
+    delimiter: input.delimiter ?? '/',
+    role: input.role,
+    specialUse: input.specialUse ?? null,
+    uidValidity: input.uidValidity ?? null,
+    uidNext: input.uidNext ?? null,
+    unreadCount: input.unreadCount ?? 0,
+    totalCount: input.totalCount ?? 0,
+    sortOrder: input.sortOrder ?? 0,
+    now: input.now,
+  })
+  const row = db
+    .prepare('SELECT * FROM folders WHERE account_id = ? AND path = ?')
+    .get(input.accountId, input.path) as FolderRow
+  return toFolder(row)
+}
+
+export function listFolders(db: Db, accountId: string): Folder[] {
+  const rows = db
+    .prepare('SELECT * FROM folders WHERE account_id = ? ORDER BY sort_order ASC, name ASC')
+    .all(accountId) as FolderRow[]
+  return rows.map(toFolder)
+}
+
+// ── Messages + FTS ───────────────────────────────────────────────────────────
+export type NewMessage = {
+  id: string
+  accountId: string
+  folderId: string
+  uid: number
+  messageId?: string | null
+  threadId?: string | null
+  references?: string[]
+  inReplyTo?: string | null
+  subject: string
+  from: MailAddress[]
+  to: MailAddress[]
+  cc?: MailAddress[]
+  dateMs: number
+  internalDateMs?: number | null
+  sizeBytes?: number
+  flags?: string[]
+  seen?: boolean
+  starred?: boolean
+  flagged?: boolean
+  answered?: boolean
+  hasAttachments?: boolean
+  snippet?: string
+  bodyText?: string | null
+  bodyHtml?: string | null
+  now: number
+}
+
+/** Insert a message envelope unless (folder_id, uid) already exists; indexes FTS. */
+export function insertMessage(db: Db, input: NewMessage): { message: Message; inserted: boolean } {
+  const tx = db.transaction(() => {
+    const result = db
+      .prepare(
+        `INSERT OR IGNORE INTO messages
+           (id, account_id, folder_id, uid, message_id, thread_id, references_json, in_reply_to,
+            subject, from_json, to_json, cc_json, date_ms, internal_date_ms, size_bytes,
+            flags_json, seen, starred, flagged, answered, has_attachments, snippet,
+            body_text, body_html, created_at, updated_at)
+         VALUES (@id, @accountId, @folderId, @uid, @messageId, @threadId, @referencesJson,
+                 @inReplyTo, @subject, @fromJson, @toJson, @ccJson, @dateMs, @internalDateMs,
+                 @sizeBytes, @flagsJson, @seen, @starred, @flagged, @answered, @hasAttachments,
+                 @snippet, @bodyText, @bodyHtml, @now, @now)`,
+      )
+      .run({
+        id: input.id,
+        accountId: input.accountId,
+        folderId: input.folderId,
+        uid: input.uid,
+        messageId: input.messageId ?? null,
+        threadId: input.threadId ?? null,
+        referencesJson: JSON.stringify(input.references ?? []),
+        inReplyTo: input.inReplyTo ?? null,
+        subject: input.subject,
+        fromJson: JSON.stringify(input.from),
+        toJson: JSON.stringify(input.to),
+        ccJson: JSON.stringify(input.cc ?? []),
+        dateMs: input.dateMs,
+        internalDateMs: input.internalDateMs ?? null,
+        sizeBytes: input.sizeBytes ?? 0,
+        flagsJson: JSON.stringify(input.flags ?? []),
+        seen: input.seen ? 1 : 0,
+        starred: input.starred ? 1 : 0,
+        flagged: input.flagged ? 1 : 0,
+        answered: input.answered ? 1 : 0,
+        hasAttachments: input.hasAttachments ? 1 : 0,
+        snippet: input.snippet ?? '',
+        bodyText: input.bodyText ?? null,
+        bodyHtml: input.bodyHtml ?? null,
+        now: input.now,
+      })
+    const row = db
+      .prepare('SELECT * FROM messages WHERE folder_id = ? AND uid = ?')
+      .get(input.folderId, input.uid) as MessageRow
+    const message = toMessage(row)
+    if (result.changes > 0) indexMessage(db, message)
+    return { message, inserted: result.changes > 0 }
+  })
+  return tx()
+}
+
+function indexMessage(db: Db, message: Message): void {
+  db.prepare('DELETE FROM mail_fts WHERE message_id = ?').run(message.id)
+  db.prepare(
+    `INSERT INTO mail_fts (message_id, user_id, subject, from_text, to_text, snippet, body_text)
+     SELECT @messageId, a.user_id, @subject, @fromText, @toText, @snippet, @bodyText
+     FROM accounts a WHERE a.id = @accountId`,
+  ).run({
+    messageId: message.id,
+    accountId: message.accountId,
+    subject: message.subject,
+    fromText: message.from.map((a) => `${a.name} ${a.email}`).join(' '),
+    toText: message.to.map((a) => `${a.name} ${a.email}`).join(' '),
+    snippet: message.snippet,
+    bodyText: message.bodyText ?? '',
+  })
+}
+
+function toFtsQuery(query: string): string {
+  return query
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((term) => `"${term.replace(/"/g, '""')}"`)
+    .join(' ')
+}
+
+/** Local FTS5 search scoped to one user's accounts. Newest first. */
+export function searchMessages(
+  db: Db,
+  userId: string,
+  query: string,
+  limit = 50,
+): Array<{ messageId: string; subject: string; snippet: string }> {
+  const match = toFtsQuery(query)
+  if (!match) return []
+  const rows = db
+    .prepare(
+      `SELECT f.message_id AS messageId, f.subject AS subject, f.snippet AS snippet
+       FROM mail_fts f
+       JOIN messages m ON m.id = f.message_id
+       WHERE mail_fts MATCH ? AND f.user_id = ?
+       ORDER BY m.date_ms DESC
+       LIMIT ?`,
+    )
+    .all(match, userId, limit) as Array<{ messageId: string; subject: string; snippet: string }>
+  return rows
+}
+
+export function listMessages(
+  db: Db,
+  opts: { folderId: string; limit?: number; beforeDateMs?: number },
+): Message[] {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200)
+  const rows = opts.beforeDateMs
+    ? (db
+        .prepare(
+          `SELECT * FROM messages WHERE folder_id = ? AND date_ms < ?
+           ORDER BY date_ms DESC, uid DESC LIMIT ?`,
+        )
+        .all(opts.folderId, opts.beforeDateMs, limit) as MessageRow[])
+    : (db
+        .prepare(
+          `SELECT * FROM messages WHERE folder_id = ?
+           ORDER BY date_ms DESC, uid DESC LIMIT ?`,
+        )
+        .all(opts.folderId, limit) as MessageRow[])
+  return rows.map(toMessage)
+}
+
+export function getMessageForUser(db: Db, messageId: string, userId: string): Message | undefined {
+  const row = db
+    .prepare(
+      `SELECT m.* FROM messages m
+       JOIN accounts a ON a.id = m.account_id
+       WHERE m.id = ? AND a.user_id = ?`,
+    )
+    .get(messageId, userId) as MessageRow | undefined
+  return row ? toMessage(row) : undefined
+}

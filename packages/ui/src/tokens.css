@@ -1,0 +1,142 @@
+/*
+ * MailX design tokens — the same Linear-ish near-black surfaces as DriveX and
+ * CalendarX, with a violet accent of our own. Dark is primary; light is used
+ * when the OS asks for it.
+ *
+ * Prefix: --mx-*. Only this file defines colours; components consume tokens.
+ */
+
+:root {
+  color-scheme: dark light;
+
+  /* ── Accent ramp (violet) ───────────────────────────────────────────── */
+  --mx-accent-50: #f5f3ff;
+  --mx-accent-100: #ede9fe;
+  --mx-accent-200: #ddd6fe;
+  --mx-accent-300: #c4b5fd;
+  --mx-accent-400: #a78bfa;
+  --mx-accent-500: #8b5cf6;
+  --mx-accent-600: #7c3aed;
+  --mx-accent-700: #6d28d9;
+  --mx-accent-800: #5b21b6;
+  --mx-accent-900: #4c1d95;
+
+  /* ── Neutral ramp ───────────────────────────────────────────────────── */
+  --mx-neutral-0: #ffffff;
+  --mx-neutral-50: #fafafa;
+  --mx-neutral-100: #f4f4f5;
+  --mx-neutral-200: #e4e4e7;
+  --mx-neutral-300: #d4d4d8;
+  --mx-neutral-400: #a1a1aa;
+  --mx-neutral-500: #71717a;
+  --mx-neutral-600: #52525b;
+  --mx-neutral-700: #3f3f46;
+  --mx-neutral-800: #27272a;
+  --mx-neutral-900: #18181b;
+  --mx-neutral-950: #0b0b0f;
+
+  /* ── Semantic surfaces (dark) ───────────────────────────────────────── */
+  --mx-bg: #09090d;
+  --mx-bg-glow: rgba(139, 92, 246, 0.16);
+  --mx-bg-glow-2: rgba(167, 139, 250, 0.07);
+  --mx-surface: #101017;
+  --mx-surface-raised: #15151e;
+  --mx-surface-hover: #1b1b26;
+  --mx-surface-active: #22222f;
+  --mx-sidebar-bg: rgba(13, 13, 19, 0.86);
+  --mx-topbar-bg: rgba(9, 9, 13, 0.72);
+  --mx-overlay: rgba(3, 3, 6, 0.62);
+  --mx-card-bg: rgba(18, 18, 27, 0.78);
+  --mx-card-bg-strong: #13131c;
+  --mx-input-bg: rgba(10, 10, 15, 0.72);
+  --mx-border: rgba(255, 255, 255, 0.075);
+  --mx-border-strong: rgba(255, 255, 255, 0.14);
+  --mx-border-focus: rgba(167, 139, 250, 0.65);
+
+  /* ── Text ───────────────────────────────────────────────────────────── */
+  --mx-text: #f4f4f6;
+  --mx-text-muted: #a5a5b4;
+  --mx-text-subtle: #8b8b9a;
+  --mx-text-on-accent: #ffffff;
+
+  /* ── Status ─────────────────────────────────────────────────────────── */
+  --mx-accent: var(--mx-accent-600);
+  --mx-accent-hover: var(--mx-accent-700);
+  --mx-accent-strong: var(--mx-accent-400);
+  --mx-accent-soft: rgba(139, 92, 246, 0.16);
+  --mx-accent-soft-hover: rgba(139, 92, 246, 0.24);
+  --mx-accent-gradient: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 55%, #7c3aed 100%);
+  --mx-danger: #f87171;
+  --mx-danger-soft: rgba(248, 113, 113, 0.12);
+  --mx-danger-border: rgba(248, 113, 113, 0.28);
+  --mx-success: #34d399;
+  --mx-success-soft: rgba(52, 211, 153, 0.12);
+  --mx-warning: #fbbf24;
+  --mx-focus: #c4b5fd;
+
+  /* ── Geometry ───────────────────────────────────────────────────────── */
+  --mx-radius-xs: 6px;
+  --mx-radius-sm: 8px;
+  --mx-radius-md: 12px;
+  --mx-radius-lg: 16px;
+  --mx-radius-xl: 20px;
+  --mx-radius-full: 999px;
+  --mx-sidebar-width: 268px;
+  --mx-topbar-height: 58px;
+
+  /* ── Elevation ──────────────────────────────────────────────────────── */
+  --mx-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --mx-shadow-md: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+  --mx-shadow-lg: 0 32px 80px -24px rgba(0, 0, 0, 0.7);
+  --mx-ring: 0 0 0 3px rgba(167, 139, 250, 0.32);
+
+  /* ── Motion ─────────────────────────────────────────────────────────── */
+  --mx-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mx-fast: 140ms;
+  --mx-medium: 220ms;
+
+  /* ── Type ───────────────────────────────────────────────────────────── */
+  --mx-font:
+    'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --mx-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --mx-bg: #f7f7fa;
+    --mx-bg-glow: rgba(139, 92, 246, 0.1);
+    --mx-bg-glow-2: rgba(139, 92, 246, 0.05);
+    --mx-surface: #ffffff;
+    --mx-surface-raised: #ffffff;
+    --mx-surface-hover: #f1f1f5;
+    --mx-surface-active: #e8e8ef;
+    --mx-sidebar-bg: rgba(255, 255, 255, 0.88);
+    --mx-topbar-bg: rgba(247, 247, 250, 0.78);
+    --mx-overlay: rgba(17, 17, 30, 0.36);
+    --mx-card-bg: rgba(255, 255, 255, 0.9);
+    --mx-card-bg-strong: #ffffff;
+    --mx-input-bg: #ffffff;
+    --mx-border: rgba(15, 15, 30, 0.085);
+    --mx-border-strong: rgba(15, 15, 30, 0.16);
+    --mx-border-focus: rgba(124, 58, 237, 0.55);
+    --mx-text: #111115;
+    --mx-text-muted: #55555f;
+    --mx-text-subtle: #6b6b76;
+    --mx-accent: var(--mx-accent-600);
+    --mx-accent-hover: var(--mx-accent-700);
+    --mx-accent-strong: var(--mx-accent-600);
+    --mx-accent-soft: rgba(124, 58, 237, 0.09);
+    --mx-accent-soft-hover: rgba(124, 58, 237, 0.15);
+    --mx-accent-gradient: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 60%, #6d28d9 100%);
+    --mx-danger: #dc2626;
+    --mx-danger-soft: rgba(220, 38, 38, 0.07);
+    --mx-danger-border: rgba(220, 38, 38, 0.22);
+    --mx-success: #059669;
+    --mx-focus: #6d28d9;
+    --mx-shadow-sm: 0 1px 2px rgba(15, 15, 30, 0.06);
+    --mx-shadow-md: 0 12px 32px -14px rgba(15, 15, 30, 0.18);
+    --mx-shadow-lg: 0 32px 80px -28px rgba(15, 15, 30, 0.28);
+    --mx-ring: 0 0 0 3px rgba(124, 58, 237, 0.22);
+  }
+}

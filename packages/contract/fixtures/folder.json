@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "data": {
+    "folder": {
+      "id": "fld_0123456789abcdef0123456789abcdef",
+      "name": "INBOX",
+      "path": "INBOX",
+      "role": "inbox",
+      "delimiter": "/",
+      "specialUse": "\\Inbox",
+      "unreadCount": 4,
+      "totalCount": 128
+    }
+  }
+}

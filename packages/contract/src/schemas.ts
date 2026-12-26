@@ -1,0 +1,202 @@
+/**
+ * MailX API contract (docs/PLAN.md §2). Source of truth for the `/api/v1`
+ * JSON surface, shared by the API, the web app and the native Android client.
+ * JSON fixtures under `fixtures/` are validated against these schemas in both
+ * the TS and Kotlin test suites so the clients cannot drift.
+ */
+import { z } from 'zod'
+
+export const API_VERSION = 'v1'
+export const API_PREFIX = `/api/${API_VERSION}`
+
+export const ERROR_CODES = {
+  validation: 'validation_error',
+  authRequired: 'auth_required',
+  invalidCredentials: 'invalid_credentials',
+  emailTaken: 'email_taken',
+  signupDisabled: 'signup_disabled',
+  accountDisabled: 'account_disabled',
+  csrfRejected: 'csrf_rejected',
+  notFound: 'not_found',
+  forbidden: 'forbidden',
+  conflict: 'conflict',
+  upstreamError: 'upstream_error',
+  internal: 'internal_error',
+} as const
+export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES]
+
+/** All timestamps in JSON are ISO-8601 UTC strings; DB stores unix ms. */
+export const isoTimestampSchema = z.iso.datetime()
+
+// ── Envelopes ────────────────────────────────────────────────────────────────
+export const apiErrorSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  details: z.record(z.string(), z.unknown()).optional(),
+})
+export const apiErrorEnvelopeSchema = z.object({
+  ok: z.literal(false),
+  error: apiErrorSchema,
+})
+export const okEnvelope = <T extends z.ZodType>(data: T) =>
+  z.object({ ok: z.literal(true), data })
+
+// ── Health ───────────────────────────────────────────────────────────────────
+export const healthDataSchema = z.object({
+  name: z.literal('mailx'),
+  version: z.string(),
+  status: z.literal('ok'),
+})
+export const healthResponseSchema = okEnvelope(healthDataSchema)
+
+// ── Identity ─────────────────────────────────────────────────────────────────
+export const userRoleSchema = z.enum(['admin', 'user'])
+export const publicUserSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  displayName: z.string(),
+  role: userRoleSchema,
+  createdAt: isoTimestampSchema,
+})
+
+export const clientKindSchema = z.enum(['browser', 'device'])
+
+export const sessionInfoSchema = z.object({
+  id: z.string(),
+  kind: clientKindSchema,
+  deviceName: z.string().nullable(),
+  createdAt: isoTimestampSchema,
+  lastUsedAt: isoTimestampSchema,
+  expiresAt: isoTimestampSchema,
+})
+
+// ── Auth requests ────────────────────────────────────────────────────────────
+export const signupRequestSchema = z.object({
+  email: z.string().min(3).max(254),
+  password: z.string().min(1).max(200),
+  displayName: z.string().max(80).optional(),
+  client: clientKindSchema.optional(),
+  deviceName: z.string().max(80).optional(),
+})
+export const loginRequestSchema = z.object({
+  email: z.string().min(3).max(254),
+  password: z.string().min(1).max(200),
+  client: clientKindSchema.optional(),
+  deviceName: z.string().max(80).optional(),
+})
+
+// ── Auth responses ───────────────────────────────────────────────────────────
+export const authDataSchema = z.object({
+  user: publicUserSchema,
+  session: sessionInfoSchema,
+  /** Present once for `client: "device"` logins only; never for browser logins. */
+  token: z.string().optional(),
+})
+export const authResponseSchema = okEnvelope(authDataSchema)
+
+export const meDataSchema = z.object({
+  user: publicUserSchema,
+  session: sessionInfoSchema,
+})
+export const meResponseSchema = okEnvelope(meDataSchema)
+
+export const logoutResponseSchema = okEnvelope(z.object({ revoked: z.literal(true) }))
+
+// ── Mail: addresses & messages ───────────────────────────────────────────────
+export const addressSchema = z.object({
+  name: z.string(),
+  email: z.string(),
+})
+
+export const folderRoleSchema = z.enum([
+  'inbox',
+  'sent',
+  'drafts',
+  'trash',
+  'spam',
+  'archive',
+  'snooze',
+  'notification',
+  'newsletter',
+  'templates',
+  'other',
+])
+
+export const mailFolderSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  path: z.string(),
+  role: folderRoleSchema,
+  delimiter: z.string(),
+  specialUse: z.string().nullable(),
+  unreadCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+})
+
+export const mailAccountSchema = z.object({
+  id: z.string(),
+  provider: z.literal('zoho'),
+  email: z.string(),
+  displayName: z.string(),
+  imapHost: z.string(),
+  imapPort: z.number().int(),
+  smtpHost: z.string(),
+  smtpPort: z.number().int(),
+  createdAt: isoTimestampSchema,
+})
+
+export const attachmentSchema = z.object({
+  id: z.string(),
+  filename: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number().int().nonnegative(),
+})
+
+export const messageSummarySchema = z.object({
+  id: z.string(),
+  folderId: z.string(),
+  uid: z.number().int(),
+  messageId: z.string().nullable(),
+  threadId: z.string().nullable(),
+  subject: z.string(),
+  from: z.array(addressSchema),
+  to: z.array(addressSchema),
+  date: isoTimestampSchema,
+  snippet: z.string(),
+  seen: z.boolean(),
+  starred: z.boolean(),
+  flagged: z.boolean(),
+  hasAttachments: z.boolean(),
+  sizeBytes: z.number().int().nonnegative(),
+})
+
+export const messageDetailSchema = messageSummarySchema.extend({
+  cc: z.array(addressSchema),
+  bodyText: z.string().nullable(),
+  bodyHtml: z.string().nullable(),
+  attachments: z.array(attachmentSchema),
+})
+
+// ── Mail responses (M1+) ─────────────────────────────────────────────────────
+export const accountResponseSchema = okEnvelope(z.object({ account: mailAccountSchema }))
+export const foldersResponseSchema = okEnvelope(z.object({ folders: z.array(mailFolderSchema) }))
+export const messagesResponseSchema = okEnvelope(
+  z.object({
+    items: z.array(messageSummarySchema),
+    total: z.number().int().nonnegative(),
+  }),
+)
+export const messageResponseSchema = okEnvelope(z.object({ message: messageDetailSchema }))
+
+// ── Inferred types (shared by API, web and tests) ────────────────────────────
+export type HealthData = z.infer<typeof healthDataSchema>
+export type PublicUser = z.infer<typeof publicUserSchema>
+export type SessionInfo = z.infer<typeof sessionInfoSchema>
+export type AuthData = z.infer<typeof authDataSchema>
+export type MeData = z.infer<typeof meDataSchema>
+export type FolderRole = z.infer<typeof folderRoleSchema>
+export type MailFolder = z.infer<typeof mailFolderSchema>
+export type MailAccount = z.infer<typeof mailAccountSchema>
+export type MessageSummary = z.infer<typeof messageSummarySchema>
+export type MessageDetail = z.infer<typeof messageDetailSchema>
+export type Attachment = z.infer<typeof attachmentSchema>

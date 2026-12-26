@@ -1,0 +1,123 @@
+/**
+ * MailX SQLite schema (docs/PLAN.md §2 "Data model"). DDL is additive and
+ * idempotent: it runs on every boot and must never drop or rewrite existing
+ * rows. New columns are added to CREATE TABLE and guarded with PRAGMA
+ * table_info + ALTER when they land (sqlite-schema-migrations skill).
+ */
+export const SCHEMA_SQL: string[] = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user',
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    device_name TEXT,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    revoked_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
+  // Mailbox connection: the Zoho app password is a server-side secret, never
+  // returned to clients (docs/PLAN.md D2).
+  `CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL DEFAULT 'zoho',
+    email TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
+    imap_host TEXT NOT NULL,
+    imap_port INTEGER NOT NULL,
+    imap_secure INTEGER NOT NULL DEFAULT 1,
+    smtp_host TEXT NOT NULL,
+    smtp_port INTEGER NOT NULL,
+    smtp_secure INTEGER NOT NULL DEFAULT 0,
+    username TEXT NOT NULL,
+    password TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(user_id, email)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id)`,
+  `CREATE TABLE IF NOT EXISTS folders (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL,
+    delimiter TEXT NOT NULL DEFAULT '/',
+    role TEXT NOT NULL DEFAULT 'other',
+    special_use TEXT,
+    uid_validity INTEGER,
+    uid_next INTEGER,
+    unread_count INTEGER NOT NULL DEFAULT 0,
+    total_count INTEGER NOT NULL DEFAULT 0,
+    last_synced_at INTEGER,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(account_id, path)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_folders_account ON folders(account_id, sort_order)`,
+  `CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    uid INTEGER NOT NULL,
+    message_id TEXT,
+    thread_id TEXT,
+    references_json TEXT NOT NULL DEFAULT '[]',
+    in_reply_to TEXT,
+    subject TEXT NOT NULL DEFAULT '',
+    from_json TEXT NOT NULL DEFAULT '[]',
+    to_json TEXT NOT NULL DEFAULT '[]',
+    cc_json TEXT NOT NULL DEFAULT '[]',
+    date_ms INTEGER NOT NULL,
+    internal_date_ms INTEGER,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    flags_json TEXT NOT NULL DEFAULT '[]',
+    seen INTEGER NOT NULL DEFAULT 0,
+    starred INTEGER NOT NULL DEFAULT 0,
+    flagged INTEGER NOT NULL DEFAULT 0,
+    answered INTEGER NOT NULL DEFAULT 0,
+    has_attachments INTEGER NOT NULL DEFAULT 0,
+    snippet TEXT NOT NULL DEFAULT '',
+    body_text TEXT,
+    body_html TEXT,
+    raw_headers TEXT,
+    fetched_body_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(folder_id, uid)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_folder_date ON messages(folder_id, date_ms DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_account ON messages(account_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(account_id, thread_id)`,
+  `CREATE TABLE IF NOT EXISTS attachments (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    content_id TEXT,
+    part_id TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id)`,
+  // Standalone FTS5 index; rows are written by indexMessage() alongside the
+  // message insert/update (docs/PLAN.md invariants: local search, not IMAP SEARCH).
+  `CREATE VIRTUAL TABLE IF NOT EXISTS mail_fts USING fts5(
+    message_id UNINDEXED,
+    user_id UNINDEXED,
+    subject,
+    from_text,
+    to_text,
+    snippet,
+    body_text,
+    tokenize = 'unicode61'
+  )`,
+]

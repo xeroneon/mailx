@@ -1,0 +1,86 @@
+# Building a signed MailX Android APK
+
+Native client: `apps/android` (Kotlin/Compose, package `dev.xeroneon.mailx`,
+minSdk 26, compile/target 36). Public APK channel (once the first release is
+cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
+`https://git.xeroneon.dev/xeroneon/mailx-releases`.
+
+**Status: no release published yet.** M0 only verifies the debug build + JVM
+tests. The first signed release happens with M1 (or whenever the user asks for
+an installable APK).
+
+## One-time signing setup
+
+Create a MailX keystore (PKCS12 — key password == store password) under
+`~/.secrets/mailx/` and an env file `~/.secrets/xeroneon-mailx-android-signing.env`
+(mode 0600, never committed) exporting:
+
+```
+MAILX_KEYSTORE_PATH=...
+MAILX_KEYSTORE_PASSWORD=...
+MAILX_KEY_ALIAS=mailx
+MAILX_KEY_PASSWORD=...
+```
+
+`apps/android/app/build.gradle.kts` reads those four env vars (or matching
+`-PsigningStoreFile=...` etc. Gradle properties) into the `release`
+signingConfig only when all four are present; otherwise the release APK is
+left unsigned.
+
+## Local verification (no signing needed)
+
+```bash
+cd apps/android
+echo "sdk.dir=$HOME/android-sdk" > local.properties   # gitignored
+export ANDROID_HOME=$HOME/android-sdk
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+flock /tmp/orb-gradle.lock ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+```
+
+Artifact: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Release build
+
+Find the next version from the Forgejo releases list (tags `android-v<ver>`,
+`versionCode = major*10000 + minor*100 + patch`), e.g. `1.0.0 → 10000`,
+`1.1.0 → 10100`. Build from a **clean detached worktree** at the pushed commit:
+
+```bash
+git worktree add --detach ~/mailx-v<ver>-wk <sha>
+cd ~/mailx-v<ver>-wk/apps/android
+echo "sdk.dir=$HOME/android-sdk" > local.properties
+set -a; . ~/.secrets/xeroneon-mailx-android-signing.env; set +a
+export ANDROID_HOME=$HOME/android-sdk JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+flock /tmp/orb-gradle.lock ./gradlew --no-daemon :app:assembleRelease \
+  :app:testDebugUnitTest -PversionCode=<vc> -PversionName=<ver>
+```
+
+Verify before publishing:
+
+- `aapt2 dump badging app/build/outputs/apk/release/app-release.apk` shows the
+  new versionCode/versionName, minSdk 26, targetSdk 36, package
+  `dev.xeroneon.mailx`.
+- `apksigner verify --print-certs` prints the release certificate (record its
+  SHA-256 — all future releases must use the same cert).
+- Record APK size and SHA-256.
+- Unit tests: 0 failures. Scan APK entries with Python `zipfile` for signing
+  passwords/PEM markers (0 hits).
+
+## Publish to Forgejo `xeroneon/mailx-releases`
+
+1. Create the release via `POST /api/v1/repos/xeroneon/mailx-releases/releases`
+   with `{tag_name:"android-v<ver>", target_commitish:"main", name:"MailX Native v<ver>", body:<notes>, draft:false, prerelease:false}`.
+2. Upload the APK: `POST /releases/<id>/assets?name=mailx-native-v<ver>.apk`
+   with the APK as a **raw request body** (`Content-Type: application/octet-stream`),
+   never multipart.
+3. Auth token: the one embedded in the `origin` remote URL (read in-process,
+   never print). Forgejo behind Cloudflare rejects Python-urllib's default
+   User-Agent with `403 error code: 1010` — use `curl` (or a `curl/8` UA) and
+   pass the token in a 0600 curl config file (`-K`), not on argv.
+4. Verify **anonymously** (no Authorization header): list releases, download
+   the asset URL, confirm identical SHA-256, and run `aapt2`/`apksigner` on
+   the downloaded copy. Remove the build worktree afterwards.
+
+Notes:
+- `settings.gradle.kts` is thin; `local.properties` and `build/` are gitignored.
+- Only one Gradle build at a time on this VM: use `flock /tmp/orb-gradle.lock`.

@@ -1,0 +1,4 @@
+{
+  "ok": false,
+  "error": { "code": "auth_required", "message": "Authentication required." }
+}

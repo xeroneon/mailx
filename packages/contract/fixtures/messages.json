@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "data": {
+    "items": [
+      {
+        "id": "msg_0123456789abcdef0123456789abcdef",
+        "folderId": "fld_inbox",
+        "uid": 4201,
+        "messageId": "<abc123@mail.example.com>",
+        "threadId": "<abc123@mail.example.com>",
+        "subject": "Your appointment confirmation",
+        "from": [{ "name": "Clinic", "email": "noreply@clinic.example.com" }],
+        "to": [{ "name": "Xeroneon", "email": "xeroneon@xeroneon.dev" }],
+        "date": "2026-12-25T18:30:00.000Z",
+        "snippet": "Your appointment is confirmed for Friday at 9:00 AM.",
+        "seen": false,
+        "starred": false,
+        "flagged": false,
+        "hasAttachments": false,
+        "sizeBytes": 4123
+      }
+    ],
+    "total": 1
+  }
+}

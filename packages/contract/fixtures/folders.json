@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "data": {
+    "folders": [
+      { "id": "fld_inbox", "name": "INBOX", "path": "INBOX", "role": "inbox", "delimiter": "/", "specialUse": null, "unreadCount": 4, "totalCount": 128 },
+      { "id": "fld_notif", "name": "Notification", "path": "Notification", "role": "notification", "delimiter": "/", "specialUse": null, "unreadCount": 9, "totalCount": 210 },
+      { "id": "fld_news", "name": "Newsletter", "path": "Newsletter", "role": "newsletter", "delimiter": "/", "specialUse": null, "unreadCount": 12, "totalCount": 340 },
+      { "id": "fld_spam", "name": "Spam", "path": "Spam", "role": "spam", "delimiter": "/", "specialUse": null, "unreadCount": 2, "totalCount": 40 },
+      { "id": "fld_sent", "name": "Sent", "path": "Sent", "role": "sent", "delimiter": "/", "specialUse": null, "unreadCount": 0, "totalCount": 88 }
+    ]
+  }
+}

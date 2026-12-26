@@ -1,0 +1,13 @@
+:80 {
+  @api path /api/*
+  handle @api {
+    reverse_proxy api:3301 {
+      header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
+    }
+  }
+  handle {
+    reverse_proxy web:3300 {
+      header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
+    }
+  }
+}

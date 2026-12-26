@@ -1,0 +1,59 @@
+# One-origin MailX stack: Caddy (:3300) splits /api/* to the API, everything
+# else to the TanStack Start web server.
+#
+#   docker compose --env-file .env up -d --build
+#
+# Self-hosters: set MAILX_PUBLIC_URL to your public https origin and point your
+# tunnel/reverse proxy at port 3300.
+services:
+  api:
+    build: .
+    image: mailx:local
+    restart: unless-stopped
+    command: ["node", "apps/api/dist/index.js"]
+    environment:
+      MAILX_DATA_DIR: /data
+      MAILX_HOST: 0.0.0.0
+      MAILX_PORT: "3301"
+      MAILX_PUBLIC_URL: ${MAILX_PUBLIC_URL:-https://mail.xeroneon.dev}
+      MAILX_ALLOW_SIGNUP: ${MAILX_ALLOW_SIGNUP:-true}
+      MAILX_SESSION_TTL_DAYS: ${MAILX_SESSION_TTL_DAYS:-30}
+      MAILX_LOG_LEVEL: ${MAILX_LOG_LEVEL:-info}
+      MAILX_SYNC_INTERVAL_MS: ${MAILX_SYNC_INTERVAL_MS:-120000}
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3301/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  web:
+    image: mailx:local
+    restart: unless-stopped
+    command: ["pnpm", "--dir", "apps/web", "start"]
+    environment:
+      NODE_ENV: production
+      PORT: "3300"
+      HOST: "0.0.0.0"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "${MAILX_HTTP_PORT:-3300}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api
+      - web

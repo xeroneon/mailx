@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "data": {
+    "user": {
+      "id": "usr_0123456789abcdef0123456789abcdef",
+      "email": "xeroneon@xeroneon.dev",
+      "displayName": "Xeroneon",
+      "role": "user",
+      "createdAt": "2026-12-25T20:00:00.000Z"
+    },
+    "session": {
+      "id": "ses_0123456789abcdef0123456789abcdef",
+      "kind": "browser",
+      "deviceName": null,
+      "createdAt": "2026-12-25T20:00:00.000Z",
+      "lastUsedAt": "2026-12-25T20:00:00.000Z",
+      "expiresAt": "2027-01-24T20:00:00.000Z"
+    }
+  }
+}
