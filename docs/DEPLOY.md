@@ -64,6 +64,21 @@
   rounded cards, initials avatars, pill actions and inline notice banners;
   web composer supports Esc (close + auto-save), auto-focused To, and
   Cmd/Ctrl+Enter to send.
+- **Search (M3, live 2026-12-26):** `GET /api/v1/search?q=` parses `from:`,
+  `subject:`, `in:`/`folder:` (name/path/role), `is:unread` and
+  `has:attachment`, passes remaining words to FTS5 `mail_fts`; excludes
+  Trash/Spam unless a folder operator names one. Web shows a search field in
+  the list header with clear button, result count and folder tag per hit;
+  Android has a rounded search field under the toolbar, shows folder labels,
+  and clears on folder change. Note `has:attachment` only matches messages
+  whose body/attachments were already fetched (envelope sync doesn't carry
+  attachment info).
+- **Orb-style card lists (v1.1.4):** Android and web mail lists now mirror the
+  Orb library row cards — 12dp insets 6/4 on the black canvas, `#151A24` card
+  with horizontal violet wash (stronger unread), subject first, meta sender +
+  time (plus folder in search), 2-line snippet, neutral "with attachment"
+  marker. Consulted `~/orb/app/.../library/LibraryScreen.kt` +
+  `LibrarySpec.kt` as the design reference.
 
 ## Deploy / upgrade
 

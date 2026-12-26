@@ -5,19 +5,18 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.1.3 latest (`android-v1.1.3`, release id 167) — design refresh across every surface.**
-`mailx-native-v1.1.3.apk` (7,915,378 bytes, SHA-256
-`5680192429ce63a99b62544a47ed8a096e5e52f1543ec5b28f9592f366e3e326`,
-versionCode 10103, 14/14 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.3`
-— refreshed mail list, drawer, compose, sign-in and connect screens with
-shared cards/avatars/pills; system Back + auto-save drafts retained. v1.1.2
-(id 165) redesigned the reader and added Back handling + auto-save; v1.1.1
-(162) added Drafts; v1.1.0 (161) compose/threads; v1.0.2 fixed the spinner
-hang; v1.0.1 fixed device-token login; v1.0.0 has the login bug — do not
-install. Same signing cert SHA-256
+**Status: v1.1.4 latest (`android-v1.1.4`, release id 170) — Orb-style list + search.**
+`mailx-native-v1.1.4.apk` (7,915,378 bytes, SHA-256
+`bb27ce8e0546ffe23832d9acf84cfcc88968962202bddda348b0f659fee0a8a1`,
+versionCode 10104, 14/14 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.1.4`
+— Orb library-style card list (violet wash, subject-first, attachment marker)
+plus search with operators. v1.1.3 (id 167) design refresh; v1.1.2 (165)
+reader redesign + Back/autosave; v1.1.1 (162) Drafts; v1.1.0 (161)
+compose/threads; v1.0.2 fixed spinner hang; v1.0.1 fixed device-token login;
+v1.0.0 has the login bug — do not install. Same signing cert SHA-256
 `36a0f083e65faa750209d80985e21c44ce94557b2634b586fda06eac0c738b1d`.
-Earlier: v1.1.2 (165, SHA-256 `d949dca7...e6167cad`), v1.0.2 (159, 7,866,226
+Earlier: v1.1.3 (167, SHA-256 `56801924...f366e3e326`), v1.0.2 (159, 7,866,226
 bytes, SHA-256 `8ff1e0f57663493dc13190422e7e40f93055226c4fc1bc2b5024173725163138`).
 Keystore at
 `~/.secrets/mailx/mailx.keystore` (PKCS12, alias `mailx`), signing env at
