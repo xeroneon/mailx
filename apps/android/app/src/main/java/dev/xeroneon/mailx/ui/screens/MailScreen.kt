@@ -173,16 +173,21 @@ fun MailScreen(controller: MailXController) {
             }
             Box(modifier = Modifier.fillMaxSize()) {
                 if (detail != null) {
-                    val isDraft =
-                        controller.folders.firstOrNull { it.id == controller.selectedFolderId }?.role == "drafts"
+                    val detailFolder = controller.folders.firstOrNull { it.id == detail.folderId }
+                    val isDraft = detailFolder?.role == "drafts"
                     ReaderView(
                         detail = detail,
                         thread = controller.thread,
                         isDraft = isDraft,
-                        folderName = controller.currentFolder?.name ?: "Message",
+                        folderName = detailFolder?.name ?: controller.currentFolder?.name ?: "Message",
+                        folderRole = detailFolder?.role ?: "other",
                         onBack = { controller.closeMessage() },
                         onReply = { mode -> controller.openReply(mode) },
                         onEditDraft = { controller.editDraft() },
+                        onStar = { controller.toggleStarAsync() },
+                        onToggleRead = { controller.toggleReadAsync() },
+                        onArchive = { controller.archiveSelectedAsync() },
+                        onDelete = { controller.deleteSelectedAsync() },
                         onOpenMessage = { id -> controller.openMessageAsync(id) },
                     )
                 } else {
@@ -714,9 +719,14 @@ private fun ReaderView(
     thread: List<MessageSummaryDto>,
     isDraft: Boolean,
     folderName: String,
+    folderRole: String,
     onBack: () -> Unit,
     onReply: (String) -> Unit,
     onEditDraft: () -> Unit,
+    onStar: () -> Unit,
+    onToggleRead: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
     onOpenMessage: (String) -> Unit,
 ) {
     val colors = LocalMx.current
@@ -786,9 +796,25 @@ private fun ReaderView(
                 if (isDraft) {
                     ReaderChip(label = "Edit draft", primary = true, onClick = onEditDraft)
                 }
+                ReaderChip(
+                    label = if (detail.starred) "★ Starred" else "☆ Star",
+                    primary = detail.starred,
+                    onClick = onStar,
+                )
                 ReaderChip(label = "Reply", primary = true, onClick = { onReply("reply") })
                 ReaderChip(label = "Reply all", onClick = { onReply("replyAll") })
                 ReaderChip(label = "Forward", onClick = { onReply("forward") })
+                ReaderChip(
+                    label = if (detail.seen) "Mark unread" else "Mark read",
+                    onClick = onToggleRead,
+                )
+                if (folderRole in listOf("inbox", "notification", "other")) {
+                    ReaderChip(label = "Archive", onClick = onArchive)
+                }
+                ReaderChip(
+                    label = if (folderRole == "trash") "Delete forever" else "Trash",
+                    onClick = onDelete,
+                )
             }
 
             if (thread.size > 1) {

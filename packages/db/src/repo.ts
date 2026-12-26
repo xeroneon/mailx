@@ -1041,6 +1041,36 @@ export function updateMessageSeen(db: Db, messageId: string, seen: boolean, nowM
   )
 }
 
+/** Update read/star/flag locally and mirror the IMAP flags in flags_json. */
+export function updateMessageFlags(
+  db: Db,
+  messageId: string,
+  flags: { seen?: boolean; starred?: boolean; flagged?: boolean },
+  nowMs: number,
+): void {
+  const message = getMessageById(db, messageId)
+  if (!message) return
+  const seen = flags.seen ?? message.seen
+  const starred = flags.starred ?? message.starred
+  const flagged = flags.flagged ?? message.flagged
+  const nextFlags = message.flags.filter((f) => {
+    const low = f.toLowerCase()
+    return low !== '\\seen' && low !== '\\flagged'
+  })
+  if (seen) nextFlags.push('\\Seen')
+  if (starred || flagged) nextFlags.push('\\Flagged')
+  db.prepare(
+    `UPDATE messages SET seen = ?, starred = ?, flagged = ?, flags_json = ?, updated_at = ? WHERE id = ?`,
+  ).run(seen ? 1 : 0, starred ? 1 : 0, flagged ? 1 : 0, JSON.stringify(nextFlags), nowMs, messageId)
+}
+
+/** Remove a message row locally (after IMAP move/delete) including FTS + attachments. */
+export function deleteMessageLocal(db: Db, messageId: string): void {
+  db.prepare('DELETE FROM mail_fts WHERE message_id = ?').run(messageId)
+  db.prepare('DELETE FROM attachments WHERE message_id = ?').run(messageId)
+  db.prepare('DELETE FROM messages WHERE id = ?').run(messageId)
+}
+
 export function listAttachmentsForMessage(db: Db, messageId: string): Attachment[] {
   const rows = db
     .prepare('SELECT * FROM attachments WHERE message_id = ? ORDER BY rowid ASC')

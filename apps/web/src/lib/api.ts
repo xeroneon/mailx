@@ -134,5 +134,32 @@ export const apiMarkRead = (messageId: string, read = true) =>
     { method: 'POST', body: JSON.stringify({ read }) },
   )
 
+export const apiUpdateFlags = (
+  messageId: string,
+  input: { seen?: boolean; starred?: boolean; flagged?: boolean },
+) =>
+  apiRequest<{ message: MessageDetail }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}/flags`,
+    { method: 'PATCH', body: JSON.stringify(input) },
+  )
+
+export const apiMoveMessage = (messageId: string, folderId: string) =>
+  apiRequest<{ moved: true; folderId: string }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}/move`,
+    { method: 'POST', body: JSON.stringify({ folderId }) },
+  )
+
+export const apiArchiveMessage = (messageId: string) =>
+  apiRequest<{ moved: true; folderId: string }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}/archive`,
+    { method: 'POST', body: '{}' },
+  )
+
+export const apiDeleteMessage = (messageId: string) =>
+  apiRequest<{ deleted: true; trashed: boolean }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}`,
+    { method: 'DELETE' },
+  )
+
 export const attachmentUrl = (attachmentId: string) =>
   `/api/v1/attachments/${encodeURIComponent(attachmentId)}`

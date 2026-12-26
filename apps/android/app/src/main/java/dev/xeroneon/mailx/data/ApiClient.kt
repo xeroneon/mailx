@@ -145,6 +145,35 @@ class ApiClient(
         executeData(get(origin, "/api/v1/search?q=$encoded&limit=$limit", token), SearchData.serializer())
     }
 
+    suspend fun updateFlags(
+        origin: String,
+        token: String,
+        id: String,
+        request: UpdateFlagsRequest,
+    ): ApiResult<MessageData> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(UpdateFlagsRequest.serializer(), request)
+        executeData(
+            methodJson("PATCH", origin, "/api/v1/messages/$id/flags", token, body),
+            MessageData.serializer(),
+        )
+    }
+
+    suspend fun archiveMessage(origin: String, token: String, id: String): ApiResult<MoveResult> =
+        withContext(Dispatchers.IO) {
+            executeData(postJson(origin, "/api/v1/messages/$id/archive", token, "{}"), MoveResult.serializer())
+        }
+
+    suspend fun deleteMessage(origin: String, token: String, id: String): ApiResult<DeleteResult> =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("${origin.trimEnd('/')}/api/v1/messages/$id")
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer $token")
+                .delete()
+                .build()
+            executeData(request, DeleteResult.serializer())
+        }
+
     suspend fun sendMessage(
         origin: String,
         token: String,
@@ -175,10 +204,14 @@ class ApiClient(
     }
 
     private fun postJson(origin: String, path: String, token: String?, body: String): Request {
+        return methodJson("POST", origin, path, token, body)
+    }
+
+    private fun methodJson(method: String, origin: String, path: String, token: String?, body: String): Request {
         val builder = Request.Builder()
             .url("${origin.trimEnd('/')}$path")
             .header("Accept", "application/json")
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .method(method, body.toRequestBody("application/json".toMediaType()))
         if (token != null) builder.header("Authorization", "Bearer $token")
         return builder.build()
     }

@@ -247,6 +247,28 @@ export const deleteDraftResponseSchema = okEnvelope(
   z.object({ deleted: z.literal(true), removed: z.number().int().nonnegative() }),
 )
 
+export const updateFlagsRequestSchema = z
+  .object({
+    seen: z.boolean().optional(),
+    starred: z.boolean().optional(),
+    flagged: z.boolean().optional(),
+  })
+  .refine((value) => value.seen !== undefined || value.starred !== undefined || value.flagged !== undefined, {
+    message: 'Provide at least one of seen, starred, flagged.',
+  })
+
+export const moveMessageRequestSchema = z.object({
+  folderId: z.string().min(1).max(64),
+})
+
+export const moveMessageResponseSchema = okEnvelope(
+  z.object({ moved: z.literal(true), folderId: z.string() }),
+)
+
+export const deleteMessageResponseSchema = okEnvelope(
+  z.object({ deleted: z.literal(true), trashed: z.boolean() }),
+)
+
 export const searchResponseSchema = okEnvelope(
   z.object({ items: z.array(messageSummarySchema), total: z.number().int().nonnegative() }),
 )
@@ -262,6 +284,8 @@ export type SaveDraftInput = z.infer<typeof saveDraftRequestSchema>
 export type SaveDraftData = z.infer<typeof saveDraftResponseSchema>['data']
 export type ThreadData = z.infer<typeof threadResponseSchema>['data']
 export type SearchData = z.infer<typeof searchResponseSchema>['data']
+export type UpdateFlagsInput = z.infer<typeof updateFlagsRequestSchema>
+export type MoveMessageInput = z.infer<typeof moveMessageRequestSchema>
 export type HealthData = z.infer<typeof healthDataSchema>
 export type PublicUser = z.infer<typeof publicUserSchema>
 export type SessionInfo = z.infer<typeof sessionInfoSchema>

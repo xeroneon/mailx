@@ -1,11 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { MailAccount, MeData, MessageDetail } from '@mailx/contract'
 import {
   ApiError,
   apiAccounts,
+  apiArchiveMessage,
   apiConnectAccount,
   apiDeleteDraft,
+  apiDeleteMessage,
   apiFolders,
   apiLogout,
   apiMarkRead,
@@ -16,6 +18,7 @@ import {
   apiSendMessage,
   apiSyncAccount,
   apiThread,
+  apiUpdateFlags,
   attachmentUrl,
 } from '~/lib/api'
 import { formatBytes, formatRelative, formatShortDate, initialsFromName } from '~/lib/format'
@@ -294,6 +297,9 @@ function MailWorkspace({
   const [sentNotice, setSentNotice] = useState<string | null>(null)
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
+  const [actionError, setActionError] = useState<string | null>(null)
+  const autoReadRef = useRef<string | null>(null)
+  const lastMessageIdRef = useRef<string | null>(null)
 
   const foldersQuery = useQuery({
     queryKey: ['folders', account.id],
@@ -341,7 +347,13 @@ function MailWorkspace({
 
   // Opening a message is the explicit user action that marks it read on Zoho.
   useEffect(() => {
-    if (!detail || detail.seen) return
+    if (lastMessageIdRef.current !== messageId) {
+      lastMessageIdRef.current = messageId
+      autoReadRef.current = null
+      setActionError(null)
+    }
+    if (!detail || detail.seen || autoReadRef.current === detail.id) return
+    autoReadRef.current = detail.id
     let cancelled = false
     apiMarkRead(detail.id, true)
       .then(({ message }) => {
@@ -356,7 +368,73 @@ function MailWorkspace({
     return () => {
       cancelled = true
     }
-  }, [detail, queryClient, account.id])
+  }, [messageId, detail, queryClient, account.id])
+
+  async function handleToggleStar(current: MessageDetail) {
+    setActionError(null)
+    try {
+      const { message } = await apiUpdateFlags(current.id, { starred: !current.starred })
+      queryClient.setQueryData(['message', message.id], { message })
+      void queryClient.invalidateQueries({ queryKey: ['messages'] })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update the star.')
+    }
+  }
+
+  async function handleToggleRead(current: MessageDetail) {
+    setActionError(null)
+    const nextRead = !current.seen
+    if (!nextRead) autoReadRef.current = current.id
+    try {
+      const { message } = await apiUpdateFlags(current.id, { seen: nextRead })
+      queryClient.setQueryData(['message', message.id], { message })
+      void queryClient.invalidateQueries({ queryKey: ['messages'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      if (!nextRead) setMessageId(null)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update read state.')
+    }
+  }
+
+  async function handleArchive(current: MessageDetail) {
+    setActionError(null)
+    try {
+      await apiArchiveMessage(current.id)
+      setMessageId(null)
+      setSentNotice('Message archived.')
+      window.setTimeout(() => setSentNotice(null), 4000)
+      void queryClient.invalidateQueries({ queryKey: ['messages'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['messages'] })
+        void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      }, 2500)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not archive the message.')
+    }
+  }
+
+  async function handleDelete(current: MessageDetail) {
+    setActionError(null)
+    try {
+      const result = await apiDeleteMessage(current.id)
+      setMessageId(null)
+      setSentNotice(result.trashed ? 'Message moved to Trash.' : 'Message deleted.')
+      window.setTimeout(() => setSentNotice(null), 4000)
+      void queryClient.invalidateQueries({ queryKey: ['messages'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['messages'] })
+        void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      }, 2500)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not delete the message.')
+    }
+  }
 
   async function refreshNow() {
     if (syncing) return
@@ -746,6 +824,40 @@ function MailWorkspace({
             </div>
 
             <div className="mx-reader-actions">
+              <button
+                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                type="button"
+                onClick={() => handleToggleStar(detail)}
+              >
+                {detail.starred ? '★ Starred' : '☆ Star'}
+              </button>
+              <button
+                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                type="button"
+                onClick={() => handleToggleRead(detail)}
+              >
+                {detail.seen ? 'Mark unread' : 'Mark read'}
+              </button>
+              {['inbox', 'notification', 'other'].includes(
+                folders.find((folder) => folder.id === detail.folderId)?.role ?? '',
+              ) ? (
+                <button
+                  className="mx-btn mx-btn-ghost mx-btn-tiny"
+                  type="button"
+                  onClick={() => handleArchive(detail)}
+                >
+                  Archive
+                </button>
+              ) : null}
+              <button
+                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                type="button"
+                onClick={() => handleDelete(detail)}
+              >
+                {folders.find((folder) => folder.id === detail.folderId)?.role === 'trash'
+                  ? 'Delete forever'
+                  : 'Trash'}
+              </button>
               {folders.find((folder) => folder.id === detail.folderId)?.role === 'drafts' ? (
                 <button
                   className="mx-btn mx-btn-ghost mx-btn-tiny"
@@ -777,6 +889,12 @@ function MailWorkspace({
                 Forward
               </button>
             </div>
+
+            {actionError ? (
+              <p className="mx-error mx-inline-error" role="alert">
+                {actionError}
+              </p>
+            ) : null}
 
             {threadItems.length > 1 ? (
               <div className="mx-threadbar" aria-label="Conversation">

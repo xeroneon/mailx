@@ -82,6 +82,22 @@ class FakeGateway implements MailGateway {
   async deleteMessages(_account: AccountCredentials, path: string, uids: number[]): Promise<void> {
     this.deleted.push({ path, uids })
   }
+
+  flaggedCalls: Array<{ path: string; uid: number; flagged: boolean }> = []
+  movedCalls: Array<{ path: string; uid: number; destinationPath: string }> = []
+
+  async setFlagged(_account: AccountCredentials, path: string, uid: number, flagged: boolean): Promise<void> {
+    this.flaggedCalls.push({ path, uid, flagged })
+  }
+
+  async moveMessage(
+    _account: AccountCredentials,
+    path: string,
+    uid: number,
+    destinationPath: string,
+  ): Promise<void> {
+    this.movedCalls.push({ path, uid, destinationPath })
+  }
 }
 
 function env(uid: number, subject: string, overrides: Partial<RemoteEnvelope> = {}): RemoteEnvelope {
@@ -382,6 +398,110 @@ describe('sync + read routes', () => {
       headers,
     })
     expect(operatorOnly.statusCode).toBe(400)
+  })
+
+  it('updates flags, moves/archives and trashes messages', async () => {
+    gateway.store.folders.push(
+      {
+        path: 'Archive',
+        name: 'Archive',
+        delimiter: '/',
+        specialUse: '\\Archive',
+        uidValidity: 50,
+        uidNext: 1,
+        totalCount: 0,
+        unreadCount: 0,
+      },
+      {
+        path: 'Trash',
+        name: 'Trash',
+        delimiter: '/',
+        specialUse: '\\Trash',
+        uidValidity: 60,
+        uidNext: 1,
+        totalCount: 0,
+        unreadCount: 0,
+      },
+      {
+        path: 'Notification',
+        name: 'Notification',
+        delimiter: '/',
+        specialUse: null,
+        uidValidity: 20,
+        uidNext: 3,
+        totalCount: 2,
+        unreadCount: 0,
+      },
+    )
+    // Remove duplicate Notification pushed above if store already had one.
+    const seenPaths = new Set<string>()
+    gateway.store.folders = gateway.store.folders.filter((folder) => {
+      if (seenPaths.has(folder.path)) return false
+      seenPaths.add(folder.path)
+      return true
+    })
+    const { cookie, accountId } = await setupSynced()
+    const headers = { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' }
+    const folders = (
+      await app.inject({ method: 'GET', url: `/api/v1/accounts/${accountId}/folders`, headers })
+    ).json().data.folders
+    const inbox = folders.find((f: { role: string }) => f.role === 'inbox')
+    const list = (
+      await app.inject({ method: 'GET', url: `/api/v1/folders/${inbox.id}/messages`, headers })
+    ).json().data.items
+    const target = list.find((m: { subject: string }) => m.subject === 'Appointment confirmation')
+    expect(target.seen).toBe(false)
+    expect(target.starred).toBe(false)
+
+    const starred = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/messages/${target.id}/flags`,
+      headers,
+      payload: { starred: true, seen: true },
+    })
+    expect(starred.statusCode).toBe(200)
+    expect(starred.json().data.message).toMatchObject({ starred: true, seen: true })
+    expect(gateway.flaggedCalls).toEqual([{ path: 'INBOX', uid: target.uid, flagged: true }])
+    expect(gateway.seenCalls).toEqual([{ path: 'INBOX', uid: target.uid, seen: true }])
+
+    const unstarred = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/messages/${target.id}/flags`,
+      headers,
+      payload: { starred: false },
+    })
+    expect(unstarred.statusCode).toBe(200)
+    expect(unstarred.json().data.message.starred).toBe(false)
+    expect(gateway.flaggedCalls[1]).toEqual({ path: 'INBOX', uid: target.uid, flagged: false })
+
+    const badFlags = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/messages/${target.id}/flags`,
+      headers,
+      payload: {},
+    })
+    expect(badFlags.statusCode).toBe(400)
+
+    const archived = await app.inject({
+      method: 'POST',
+      url: `/api/v1/messages/${target.id}/archive`,
+      headers,
+      payload: {},
+    })
+    expect(archived.statusCode).toBe(200)
+    expect(gateway.movedCalls[0]).toMatchObject({ path: 'INBOX', uid: target.uid, destinationPath: 'Archive' })
+    const gone = await app.inject({ method: 'GET', url: `/api/v1/messages/${target.id}`, headers })
+    expect(gone.statusCode).toBe(404)
+
+    const older = list.find((m: { subject: string }) => m.subject === 'Older note')
+    const trashed = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/messages/${older.id}`,
+      headers,
+    })
+    expect(trashed.statusCode).toBe(200)
+    expect(trashed.json().data).toEqual({ deleted: true, trashed: true })
+    expect(gateway.movedCalls[1]).toMatchObject({ path: 'INBOX', uid: older.uid, destinationPath: 'Trash' })
   })
 
   it('incrementally fetches only new UIDs and resets on UIDVALIDITY change', async () => {

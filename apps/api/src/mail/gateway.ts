@@ -283,6 +283,52 @@ export class ImapflowGateway implements MailGateway {
     await retryTransient(() => this.deleteMessagesOnce(account, path, uids))
   }
 
+  async setFlagged(account: AccountCredentials, path: string, uid: number, flagged: boolean): Promise<void> {
+    await retryTransient(() => this.setFlaggedOnce(account, path, uid, flagged))
+  }
+
+  private async setFlaggedOnce(
+    account: AccountCredentials,
+    path: string,
+    uid: number,
+    flagged: boolean,
+  ): Promise<void> {
+    await withClient(account, async (client) => {
+      const lock = await client.getMailboxLock(path)
+      try {
+        if (flagged) await client.messageFlagsAdd(String(uid), ['\\Flagged'], { uid: true })
+        else await client.messageFlagsRemove(String(uid), ['\\Flagged'], { uid: true })
+      } finally {
+        lock.release()
+      }
+    })
+  }
+
+  async moveMessage(
+    account: AccountCredentials,
+    path: string,
+    uid: number,
+    destinationPath: string,
+  ): Promise<void> {
+    await retryTransient(() => this.moveMessageOnce(account, path, uid, destinationPath))
+  }
+
+  private async moveMessageOnce(
+    account: AccountCredentials,
+    path: string,
+    uid: number,
+    destinationPath: string,
+  ): Promise<void> {
+    await withClient(account, async (client) => {
+      const lock = await client.getMailboxLock(path)
+      try {
+        await client.messageMove(String(uid), destinationPath, { uid: true })
+      } finally {
+        lock.release()
+      }
+    })
+  }
+
   private async deleteMessagesOnce(
     account: AccountCredentials,
     path: string,

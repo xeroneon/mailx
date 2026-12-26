@@ -97,4 +97,13 @@ export interface MailGateway {
   ): Promise<{ uid: number | null }>
   /** Permanently remove messages by UID from a mailbox (draft replace/delete). */
   deleteMessages(account: AccountCredentials, path: string, uids: number[]): Promise<void>
+  /** Add/remove the IMAP \\Flagged flag (star). */
+  setFlagged(account: AccountCredentials, path: string, uid: number, flagged: boolean): Promise<void>
+  /** Move a message UID to another mailbox path. */
+  moveMessage(
+    account: AccountCredentials,
+    path: string,
+    uid: number,
+    destinationPath: string,
+  ): Promise<void>
 }

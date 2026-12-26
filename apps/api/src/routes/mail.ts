@@ -2,9 +2,11 @@ import {
   API_PREFIX,
   ERROR_CODES,
   connectAccountRequestSchema,
+  moveMessageRequestSchema,
   readMessageRequestSchema,
   saveDraftRequestSchema,
   sendMessageRequestSchema,
+  updateFlagsRequestSchema,
 } from '@mailx/contract'
 import {
   displayNameFromEmail,
@@ -18,6 +20,7 @@ import {
   countMessages,
   createAccount,
   deleteDraftsByMessageId,
+  deleteMessageLocal,
   findAccountByEmailForUser,
   findAccountForUser,
   getAccount,
@@ -34,6 +37,7 @@ import {
   searchMessagesForUser,
   updateAccountCredentials,
   updateMessageBody,
+  updateMessageFlags,
   updateMessageSeen,
   type Db,
   type Folder,
@@ -125,6 +129,19 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     if (uids.length > 0) await gateway.deleteMessages(creds, remote?.path ?? path, uids)
     const localRemoved = deleteDraftsByMessageId(db, account.id, rfcId)
     return { uids, localRemoved, path }
+  }
+
+  /** Move one message to another folder and index it again via sync. */
+  const moveMessageTo = async (
+    account: MailAccount,
+    message: Message,
+    source: Folder,
+    destination: Folder,
+  ): Promise<void> => {
+    const creds = credentialsFromAccount(account)
+    await gateway.moveMessage(creds, source.path, message.uid, destination.path)
+    deleteMessageLocal(db, message.id)
+    if (deps.engine) void deps.engine.syncAccount(account.id).catch(() => undefined)
   }
 
   // ── Accounts ───────────────────────────────────────────────────────────────
@@ -369,6 +386,138 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       ok: true,
       data: { message: serializeMessageDetail(updated, attachments) },
     })
+  })
+
+  // ── Organization (M3): flags / move / archive / delete ─────────────────────
+  app.patch(`${API_PREFIX}/messages/:id/flags`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const { id } = req.params as IdParam
+    const message = id ? getMessageForUser(db, id, user.id) : undefined
+    if (!message) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    const parsed = parseBody(updateFlagsRequestSchema, req.body ?? {})
+    if (!parsed.ok) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Invalid request body.', parsed.details)
+    }
+    const body = parsed.data
+    const account = getAccount(db, message.accountId)
+    const folder = getFolderById(db, message.folderId)
+    if (!account || !folder) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    const nextSeen = body.seen ?? message.seen
+    const nextStarred = body.starred ?? message.starred
+    const nextFlagged = body.flagged ?? message.flagged
+    const creds = credentialsFromAccount(account)
+    try {
+      if (nextSeen !== message.seen) {
+        await gateway.setSeen(creds, folder.path, message.uid, nextSeen)
+      }
+      if (nextStarred !== message.starred || nextFlagged !== message.flagged) {
+        await gateway.setFlagged(creds, folder.path, message.uid, nextStarred || nextFlagged)
+      }
+    } catch (err) {
+      req.log.warn({ err, messageId: message.id }, 'flag update against Zoho failed')
+      return fail(
+        reply,
+        502,
+        ERROR_CODES.upstreamError,
+        'Could not update the message on Zoho Mail. Try again in a moment.',
+      )
+    }
+    updateMessageFlags(
+      db,
+      message.id,
+      { seen: nextSeen, starred: nextStarred, flagged: nextFlagged },
+      now(),
+    )
+    const updated = getMessageForUser(db, message.id, user.id) as Message
+    return reply.send({
+      ok: true,
+      data: { message: serializeMessageDetail(updated, listAttachmentsForMessage(db, updated.id)) },
+    })
+  })
+
+  app.post(`${API_PREFIX}/messages/:id/move`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const { id } = req.params as IdParam
+    const message = id ? getMessageForUser(db, id, user.id) : undefined
+    if (!message) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    const parsed = parseBody(moveMessageRequestSchema, req.body ?? {})
+    if (!parsed.ok) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Invalid request body.', parsed.details)
+    }
+    const account = getAccount(db, message.accountId)
+    const source = getFolderById(db, message.folderId)
+    const destination = getFolderForUser(db, parsed.data.folderId, user.id)
+    if (!account || !source) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    if (!destination || destination.accountId !== account.id) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Destination folder not found.')
+    }
+    if (destination.id === source.id) {
+      return reply.send({ ok: true, data: { moved: true, folderId: destination.id } })
+    }
+    try {
+      await moveMessageTo(account, message, source, destination)
+    } catch (err) {
+      req.log.warn({ err, messageId: message.id }, 'move against Zoho failed')
+      return fail(reply, 502, ERROR_CODES.upstreamError, 'Could not move the message on Zoho Mail. Try again in a moment.')
+    }
+    return reply.send({ ok: true, data: { moved: true, folderId: destination.id } })
+  })
+
+  app.post(`${API_PREFIX}/messages/:id/archive`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const { id } = req.params as IdParam
+    const message = id ? getMessageForUser(db, id, user.id) : undefined
+    if (!message) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    const account = getAccount(db, message.accountId)
+    const source = getFolderById(db, message.folderId)
+    const folders = account ? listFolders(db, account.id) : []
+    const archive = folders.find((folder) => folder.role === 'archive') ?? folders.find((folder) => folder.path.toLowerCase() === 'archive')
+    if (!account || !source) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    if (!archive) return fail(reply, 400, ERROR_CODES.validation, 'No Archive folder exists on this account.')
+    if (archive.id === source.id) {
+      return reply.send({ ok: true, data: { moved: true, folderId: archive.id } })
+    }
+    try {
+      await moveMessageTo(account, message, source, archive)
+    } catch (err) {
+      req.log.warn({ err, messageId: message.id }, 'archive against Zoho failed')
+      return fail(reply, 502, ERROR_CODES.upstreamError, 'Could not archive the message on Zoho Mail. Try again in a moment.')
+    }
+    return reply.send({ ok: true, data: { moved: true, folderId: archive.id } })
+  })
+
+  app.delete(`${API_PREFIX}/messages/:id`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const { id } = req.params as IdParam
+    const message = id ? getMessageForUser(db, id, user.id) : undefined
+    if (!message) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    const account = getAccount(db, message.accountId)
+    const source = getFolderById(db, message.folderId)
+    if (!account || !source) return fail(reply, 404, ERROR_CODES.notFound, 'Message not found.')
+    const folders = listFolders(db, account.id)
+    const trash = folders.find((folder) => folder.role === 'trash')
+    if (trash && source.role !== 'trash') {
+      try {
+        await moveMessageTo(account, message, source, trash)
+      } catch (err) {
+        req.log.warn({ err, messageId: message.id }, 'trash move against Zoho failed')
+        return fail(reply, 502, ERROR_CODES.upstreamError, 'Could not move the message to Trash. Try again in a moment.')
+      }
+      return reply.send({ ok: true, data: { deleted: true, trashed: true } })
+    }
+    try {
+      await gateway.deleteMessages(credentialsFromAccount(account), source.path, [message.uid])
+    } catch (err) {
+      req.log.warn({ err, messageId: message.id }, 'permanent delete against Zoho failed')
+      return fail(reply, 502, ERROR_CODES.upstreamError, 'Could not delete the message on Zoho Mail. Try again in a moment.')
+    }
+    deleteMessageLocal(db, message.id)
+    if (deps.engine) void deps.engine.syncAccount(account.id).catch(() => undefined)
+    return reply.send({ ok: true, data: { deleted: true, trashed: false } })
   })
 
   // ── Send (M2) ──────────────────────────────────────────────────────────────

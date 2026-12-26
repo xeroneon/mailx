@@ -141,6 +141,7 @@ data class MessageDetailDto(
     val snippet: String = "",
     val seen: Boolean = false,
     val starred: Boolean = false,
+    val flagged: Boolean = false,
     val hasAttachments: Boolean = false,
     val bodyText: String? = null,
     val bodyHtml: String? = null,
@@ -213,4 +214,23 @@ data class ThreadData(val items: List<MessageSummaryDto> = emptyList())
 data class SearchData(
     val items: List<MessageSummaryDto> = emptyList(),
     val total: Int = 0,
+)
+
+@Serializable
+data class UpdateFlagsRequest(
+    val seen: Boolean? = null,
+    val starred: Boolean? = null,
+    val flagged: Boolean? = null,
+)
+
+@Serializable
+data class MoveResult(
+    val moved: Boolean = true,
+    val folderId: String = "",
+)
+
+@Serializable
+data class DeleteResult(
+    val deleted: Boolean = true,
+    val trashed: Boolean = false,
 )

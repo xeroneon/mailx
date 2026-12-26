@@ -14,6 +14,7 @@ import dev.xeroneon.mailx.data.MessageDetailDto
 import dev.xeroneon.mailx.data.MessageSummaryDto
 import dev.xeroneon.mailx.data.SaveDraftRequest
 import dev.xeroneon.mailx.data.SendMessageRequest
+import dev.xeroneon.mailx.data.UpdateFlagsRequest
 import dev.xeroneon.mailx.domain.AuthRules
 import dev.xeroneon.mailx.domain.MailRules
 import kotlinx.coroutines.CoroutineScope
@@ -162,6 +163,110 @@ class MailXController(private val app: MailXApplication) {
         searchTerm = ""
         searchResults = emptyList()
         searching = false
+    }
+
+    private fun syncSummaryFlags(updated: MessageDetailDto) {
+        messages = messages.map { item ->
+            if (item.id == updated.id) {
+                item.copy(seen = updated.seen, starred = updated.starred, flagged = updated.flagged)
+            } else {
+                item
+            }
+        }
+        searchResults = searchResults.map { item ->
+            if (item.id == updated.id) {
+                item.copy(seen = updated.seen, starred = updated.starred, flagged = updated.flagged)
+            } else {
+                item
+            }
+        }
+    }
+
+    fun toggleStarAsync() {
+        val detail = selectedMessage ?: return
+        val o = origin
+        val t = token() ?: return
+        error = null
+        scope.launch {
+            when (val res = app.api.updateFlags(o, t, detail.id, UpdateFlagsRequest(starred = !detail.starred))) {
+                is ApiResult.Ok -> {
+                    val updated = res.value.message
+                    selectedMessage = updated
+                    syncSummaryFlags(updated)
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    fun toggleReadAsync() {
+        val detail = selectedMessage ?: return
+        val o = origin
+        val t = token() ?: return
+        val nextRead = !detail.seen
+        error = null
+        scope.launch {
+            when (val res = app.api.updateFlags(o, t, detail.id, UpdateFlagsRequest(seen = nextRead))) {
+                is ApiResult.Ok -> {
+                    val updated = res.value.message
+                    selectedMessage = updated
+                    syncSummaryFlags(updated)
+                    folders = folders.map { folder ->
+                        if (folder.id == detail.folderId) {
+                            val delta = if (nextRead) -1 else 1
+                            folder.copy(unreadCount = (folder.unreadCount + delta).coerceAtLeast(0))
+                        } else {
+                            folder
+                        }
+                    }
+                    if (!nextRead) closeMessage()
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    fun archiveSelectedAsync() {
+        val detail = selectedMessage ?: return
+        val o = origin
+        val t = token() ?: return
+        error = null
+        scope.launch {
+            when (val res = app.api.archiveMessage(o, t, detail.id)) {
+                is ApiResult.Ok -> {
+                    finishMessageAction(detail.id, "Message archived.")
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    fun deleteSelectedAsync() {
+        val detail = selectedMessage ?: return
+        val o = origin
+        val t = token() ?: return
+        error = null
+        scope.launch {
+            when (val res = app.api.deleteMessage(o, t, detail.id)) {
+                is ApiResult.Ok -> {
+                    finishMessageAction(
+                        detail.id,
+                        if (res.value.trashed) "Message moved to Trash." else "Message deleted.",
+                    )
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    private suspend fun finishMessageAction(id: String, notice: String) {
+        closeMessage()
+        messages = messages.filterNot { it.id == id }
+        searchResults = searchResults.filterNot { it.id == id }
+        sentNotice = notice
+        loadFolders()
+        delay(4000)
+        sentNotice = null
     }
 
     fun openCompose() {
@@ -514,6 +619,7 @@ class MailXController(private val app: MailXApplication) {
                 }
                 if (detail.seen) {
                     messages = messages.map { if (it.id == id) it.copy(seen = true) else it }
+                    searchResults = searchResults.map { if (it.id == id) it.copy(seen = true) else it }
                     val folderId = selectedFolderId
                     if (folderId != null) {
                         folders = folders.map {
