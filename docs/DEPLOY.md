@@ -1,66 +1,81 @@
 # Deploying MailX
 
-**Status: M0 is not deployed live yet.** This runbook is the plan for M1, when
-the Zoho IMAP sync engine lands and `https://mail.xeroneon.dev` goes up.
-Follow it exactly then; update this file with measured host facts once the
-first deploy is done.
+**Status: M1 deployed live 2026-12-26 at `https://mail.xeroneon.dev`**
+(Egghead `192.168.1.108`, single Docker container `mailx`).
 
-## Target
+## Live facts (verify before changing)
 
-- **Host:** Little Garden apps LXC `192.168.1.111` (Docker) — the public
-  `*.xeroneon.dev` apps host.
-- **Stack:** `docker compose` (or the Tower-style `docker run` triad if the
-  host lacks the compose plugin): `mailx-api` (`:3301`), `mailx-web` (`:3300`),
-  `mailx-caddy` (`:3300 → :80`, one origin splitting `/api/*` → API).
-- **Public origin:** `https://mail.xeroneon.dev` via the consolidated
-  `xeroneon-apps` Cloudflare tunnel ingress →
-  `http://192.168.1.111:3300` (+ proxied CNAME `mail`).
-- **Data:** persistent volume/bind for `/data` (`mailx.db` — contains the
-  server-side Zoho app password; keep the directory private, mode 0700).
-- **Env:** copy `.env.example` and set at least:
+- **Host:** Egghead `192.168.1.108`, Docker container **`mailx`**
+  (`--restart unless-stopped --user 1000:1000`), image `mailx:egghead<stamp>`.
+  One container runs three processes via `docker/entrypoint.sh`:
+  - API `node apps/api/dist/index.js` on `:3301`
+  - web SSR `srvx --prod` on `127.0.0.1:3307` (internal)
+  - same-origin splitter `node docker/proxy.mjs` on `:3300` (`/api/*` → API,
+    everything else → web). The tunnel ingress only reaches `:3300`.
+- **Data:** `/mnt/user/appdata/mailx/data` → `/data` (SQLite `mailx.db` holds
+  the server-side Zoho app password — dir mode 0700). Attachments cached under
+  `/data/attachments/<messageId>/`.
+- **Env:** `/mnt/user/appdata/mailx/mailx.env` (0600) — `MAILX_DATA_DIR=/data`,
+  `MAILX_HOST=0.0.0.0`, `MAILX_PORT=3301`, `MAILX_PUBLIC_URL=https://mail.xeroneon.dev`,
+  `MAILX_ALLOW_SIGNUP=false`, `MAILX_SESSION_TTL_DAYS=30`,
+  `MAILX_LOG_LEVEL=info`, `MAILX_SYNC_INTERVAL_MS=120000`,
+  `MAILX_INITIAL_SYNC_LIMIT=120`, `MAILX_SYNC_ENABLED=true`.
+- **Tunnel:** `xeroneon-apps` ingress
+  `mail.xeroneon.dev → http://192.168.1.108:3300` + proxied CNAME `mail` →
+  `52b80214-ce5d-498e-b877-f74cd46c2f3d.cfargotunnel.com`; restart
+  `cloudflared-xeroneon-apps` on Egghead after ingress edits.
+- **Public check:** `curl -s https://mail.xeroneon.dev/api/v1/health` →
+  `{"ok":true,"data":{"name":"mailx","version":"0.1.0","status":"ok"}}`.
+  Cloudflare blocks Python-urllib's default UA with 403 code 1010 — use curl or
+  a `curl/8` User-Agent. The public HTML references the `/assets/index-*.js`,
+  `app-*.css`, `tokens-*.css` hashes from the latest build.
+- **Account bootstrap (done):** MailX user `xeroneon@xeroneon.dev` — password
+  in Vaultwarden `MailX (mail.xeroneon.dev)` (shared Agent-Shared collection);
+  Zoho mailbox connected server-side using the app password stored in
+  Vaultwarden as `Zoho Mail IMAP (life-dash)`. `MAILX_ALLOW_SIGNUP=false`.
+  Local Hermes copies: `~/.hermes/secrets/mailx-account.json` (0600).
+- **Sync cadence:** periodic IMAP sweep every 2 min + on boot + after connect;
+  manual Sync button calls `POST /api/v1/accounts/:id/sync`. First sweep pulls
+  the newest `MAILX_INITIAL_SYNC_LIMIT` envelopes per folder; later sweeps are
+  incremental by UID. If Zoho drops a connection ("Unexpected close") the
+  gateway retries once, and a folder failure is recorded in `lastSyncError`
+  while remaining folders still sync.
+- **Live mailbox snapshot at launch:** 10/10 folders synced (INBOX 181,
+  Notification 165, Newsletter 252, Sent 23, Drafts 0, Snoozed 0, Archive 0,
+  Spam 8, Trash 605, Templates 0).
 
-  ```
-  MAILX_PUBLIC_URL=https://mail.xeroneon.dev
-  MAILX_ALLOW_SIGNUP=true     # bootstrap your account, then set false
-  MAILX_SESSION_TTL_DAYS=30
-  MAILX_SYNC_INTERVAL_MS=120000
-  ```
+## Deploy / upgrade
 
-## First deploy (M1)
+```bash
+~/homelab/deploys/egghead/mailx/deploy.sh [tag]
+```
 
-1. Advisory git check: `git status -sb` must be clean on the commit being
-   deployed; never deploy a dirty tree.
-2. Build locally: `pnpm install --frozen-lockfile && pnpm check`.
-3. Ship the workspace to the host and build the single image (`Dockerfile`):
-   `docker build -t mailx:local .`
-4. Start `api` (bind data dir → `/data`), `web` (`pnpm --dir apps/web start`,
-   `PORT=3300 HOST=0.0.0.0`), and `caddy` (`-p 3300:80` with `Caddyfile`).
-5. Tunnel ingress: add `mail.xeroneon.dev → http://192.168.1.111:3300` to
-   `xeroneon-apps` and restart `cloudflared`; add the proxied `mail` CNAME.
-6. Verify per `webapp-deploy-verification`:
-   - `curl -s http://192.168.1.111:3300/api/v1/health` → `{"ok":true,"data":{"name":"mailx",...}}`
-   - `curl -s -o /dev/null -w '%{http_code}' https://mail.xeroneon.dev/` → 200
-   - served HTML references the freshly built asset hash, all `/assets/*` 200,
-     `<link rel="stylesheet">` present in `<head>`
-   - sign up via the browser (`/` → auth card → create account) and confirm
-     you land in the mail shell; restart the container and confirm the session
-     + account persist.
-   - Public DNS check: `dig @192.168.1.254 mail.xeroneon.dev` (the LAN router
-     caches NXDOMAIN for fresh subdomains ~30 min — if NXDOMAIN, note it and
-     verify through Cloudflare DoH/`curl --resolve`).
-7. Once signed in and the mailbox is connected, set
-   `MAILX_ALLOW_SIGNUP=false` and recreate `mailx-api`.
+Builds the image from `~/.t3/projects/mailx` with the repo `Dockerfile`
+(multi-stage node:24-bookworm, compiles better-sqlite3 inside), ships it via
+`docker save | gzip | ssh … docker load`, and recreates `mailx` with the env
+file and `/data` bind. After a deploy: `docker logs --tail 30 mailx`, check
+public health, served asset hash, and sign-in.
 
-## Upgrade
+To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
+`docker rm -f mailx` and re-run with the same image (`docker inspect -f
+'{{.Config.Image}}' mailx` before removing).
 
-1. `git pull`, `pnpm install --frozen-lockfile`, `pnpm check`.
-2. Rebuild the image + recreate the containers (SQLite migrations are additive
-   and run on boot in `bootstrap()`).
-3. Verify `/api/v1/health`, the served bundle hash, and one authenticated page.
+## First-run / clean-slate bootstrap (if ever rebuilding)
+
+1. Start the container with a fresh `/data` and `MAILX_ALLOW_SIGNUP=true`.
+2. `POST /api/v1/auth/signup` for the owner account; keep the `mx_session`
+   cookie.
+3. `POST /api/v1/accounts` with `{email, password}` where password is a Zoho
+   **app-specific password** — the server verifies IMAP and starts sync.
+4. Verify folders/messages (`GET /api/v1/accounts/:id/folders`,
+   `/api/v1/folders/:id/messages`, open a message with `GET /api/v1/messages/:id`).
+5. Set `MAILX_ALLOW_SIGNUP=false` in `mailx.env` and recreate the container.
 
 ## Smoke checks (no live data)
 
-- API tests: `pnpm --filter @mailx/api test` (auth cookie + bearer, CSRF, health).
-- Web local SSR: build, then from `apps/web`:
+- `pnpm check` (lint, typecheck, build, all package tests).
+- Web local SSR: from `apps/web` run
   `PORT=3199 ./node_modules/.bin/srvx --prod -s ../client dist/server/server.js`
   and curl `/` for 200 + stylesheet links + `<title>MailX</title>`.
+- Android: `flock /tmp/orb-gradle.lock ./gradlew --no-daemon :app:assembleDebug
+  :app:testDebugUnitTest` in `apps/android`.
