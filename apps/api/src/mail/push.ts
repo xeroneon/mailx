@@ -196,7 +196,7 @@ export class PushNotifier {
     const payload: PushPayload = {
       title: 'MailX test notification',
       message: 'Push notifications are working.',
-      messageId: `test-${this.now()}`,
+      messageId: '',
       accountId: '',
       url: this.publicUrl,
     }

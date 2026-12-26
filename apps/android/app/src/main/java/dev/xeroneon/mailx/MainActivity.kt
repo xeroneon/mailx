@@ -32,9 +32,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        val messageId = intent?.getStringExtra(EXTRA_MESSAGE_ID)?.takeIf { it.isNotBlank() } ?: return
+        if (intent == null || !intent.hasExtra(EXTRA_MESSAGE_ID)) return
         val app = application as MailXApplication
-        app.pendingPushMessageId = messageId
+        val messageId = intent.getStringExtra(EXTRA_MESSAGE_ID)?.takeIf { it.isNotBlank() }
+        if (messageId != null) app.pendingPushMessageId = messageId
         val manager = getSystemService(NotificationManager::class.java)
         manager?.cancelAll()
     }

@@ -80,7 +80,7 @@ class MailXPushService : PushService() {
             PushPayload(
                 title = obj["title"]?.jsonPrimitive?.contentOrNull ?: "New mail",
                 message = obj["message"]?.jsonPrimitive?.contentOrNull ?: "",
-                messageId = obj["messageId"]?.jsonPrimitive?.contentOrNull,
+                messageId = obj["messageId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
             )
         }.getOrElse {
             PushPayload(title = "New mail", message = raw.take(200), messageId = null)
