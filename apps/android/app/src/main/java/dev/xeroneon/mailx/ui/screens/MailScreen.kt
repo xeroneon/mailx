@@ -153,7 +153,7 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
             )
         }
         TextButton(
-            onClick = { scope.launch { controller.refresh() } },
+            onClick = { controller.refreshAsync() },
             enabled = !controller.refreshing,
         ) {
             Text(
@@ -206,10 +206,8 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
                     folder = folder,
                     active = folder.id == controller.selectedFolderId,
                     onClick = {
-                        scope.launch {
-                            controller.selectFolder(folder.id)
-                            onClose()
-                        }
+                        controller.selectFolderAsync(folder.id)
+                        onClose()
                     },
                 )
             }
@@ -231,7 +229,7 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
-                onClick = { scope.launch { controller.refresh() } },
+                onClick = { controller.refreshAsync() },
                 enabled = !controller.refreshing,
             ) {
                 Text(
@@ -242,7 +240,7 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
                 )
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { scope.launch { controller.signOut() } }, enabled = !controller.busy) {
+            TextButton(onClick = { controller.signOutAsync() }, enabled = !controller.busy) {
                 Text(
                     if (controller.busy) "Signing out…" else "Sign out",
                     color = colors.textMuted,
@@ -317,7 +315,7 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
         items(controller.messages, key = { it.id }) { message ->
             MessageRow(
                 message = message,
-                onClick = { scope.launch { controller.openMessage(message.id) } },
+                onClick = { controller.openMessageAsync(message.id) },
             )
             HorizontalDivider(color = colors.border)
         }

@@ -12,7 +12,11 @@ import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
 import dev.xeroneon.mailx.data.MessageSummaryDto
 import dev.xeroneon.mailx.domain.AuthRules
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class Boot { Checking, SignedOut, SignedIn }
 
@@ -22,6 +26,11 @@ enum class Boot { Checking, SignedOut, SignedIn }
  * recreation doesn't lose the open folder or message.
  */
 class MailXController(private val app: MailXApplication) {
+    // Survives screens being swapped out when boot/account state changes; a
+    // rememberCoroutineScope() in AuthScreen/ConnectScreen would be cancelled
+    // mid-sign-in the moment the screen leaves composition, leaving busy stuck.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     var boot by mutableStateOf(Boot.Checking)
         private set
     var me by mutableStateOf<MeData?>(null)
@@ -61,6 +70,33 @@ class MailXController(private val app: MailXApplication) {
         error = null
     }
 
+    fun signInAsync(origin: String, email: String, password: String) {
+        if (busy) return
+        scope.launch { signIn(origin, email, password) }
+    }
+
+    fun signOutAsync() {
+        if (busy) return
+        scope.launch { signOut() }
+    }
+
+    fun connectZohoAsync(email: String, password: String) {
+        if (busy) return
+        scope.launch { connectZoho(email, password) }
+    }
+
+    fun refreshAsync() {
+        scope.launch { refresh() }
+    }
+
+    fun selectFolderAsync(id: String) {
+        scope.launch { selectFolder(id) }
+    }
+
+    fun openMessageAsync(id: String) {
+        scope.launch { openMessage(id) }
+    }
+
     suspend fun start() {
         boot = Boot.Checking
         val savedOrigin = app.prefs.origin()
@@ -98,8 +134,8 @@ class MailXController(private val app: MailXApplication) {
                     app.prefs.saveEmail(email)
                     app.tokens.saveToken(issued)
                     me = MeData(data.user, data.session)
-                    boot = Boot.SignedIn
                     loadAccounts()
+                    boot = Boot.SignedIn
                 }
             }
             is ApiResult.Err -> error = res.message

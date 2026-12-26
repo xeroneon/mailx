@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,12 +34,10 @@ import dev.xeroneon.mailx.ui.components.LogoMark
 import dev.xeroneon.mailx.ui.components.MxTextField
 import dev.xeroneon.mailx.ui.components.PillButton
 import dev.xeroneon.mailx.ui.theme.LocalMx
-import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(controller: MailXController) {
     val colors = LocalMx.current
-    val scope = rememberCoroutineScope()
     var origin by rememberSaveable { mutableStateOf(controller.origin) }
     var email by rememberSaveable { mutableStateOf(controller.initialEmail) }
     var password by rememberSaveable { mutableStateOf("") }
@@ -60,9 +57,7 @@ fun AuthScreen(controller: MailXController) {
             return
         }
         localError = null
-        scope.launch {
-            controller.signIn(normalizedOrigin, email.trim(), password)
-        }
+        controller.signInAsync(normalizedOrigin, email.trim(), password)
     }
 
     Box(
