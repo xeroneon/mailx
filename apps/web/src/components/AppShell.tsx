@@ -897,7 +897,20 @@ function ComposerOverlay({
             ×
           </button>
         </div>
-        <form className="mx-form mx-composer-form" onSubmit={submit} noValidate>
+        <form
+          className="mx-form mx-composer-form"
+          onSubmit={submit}
+          noValidate
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              void closeWithAutoSave()
+            } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              event.currentTarget.requestSubmit()
+            }
+          }}
+        >
           <label className="mx-field">
             <span>To</span>
             <input
@@ -908,6 +921,7 @@ function ComposerOverlay({
               value={to}
               onChange={(event) => setTo(event.target.value)}
               disabled={busy}
+              autoFocus
               required
             />
           </label>

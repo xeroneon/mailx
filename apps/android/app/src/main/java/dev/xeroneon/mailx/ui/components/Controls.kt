@@ -1,11 +1,14 @@
 package dev.xeroneon.mailx.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,7 +20,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -103,6 +108,26 @@ fun EyeGlyph(
     }
 }
 
+/** Circular initials avatar shared by the list, drawer and reader. */
+@Composable
+fun MxAvatar(label: String, size: Dp = 40.dp, highlighted: Boolean = false) {
+    val colors = LocalMx.current
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (highlighted) colors.accentSoft else colors.surfaceRaised),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (highlighted) colors.accentStrong else colors.textMuted,
+            fontSize = (size.value * 0.36f).sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
 @Composable
 fun MxTextField(
     value: String,
@@ -181,8 +206,8 @@ fun PillButton(
         enabled = enabled && !loading,
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp),
-        shape = RoundedCornerShape(12.dp),
+            .height(50.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.accent,
             contentColor = colors.onAccent,

@@ -1,18 +1,22 @@
 package dev.xeroneon.mailx.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,90 +66,131 @@ fun AuthScreen(controller: MailXController) {
         controller.signInAsync(normalizedOrigin, email.trim(), password)
     }
 
+    val cardShape = RoundedCornerShape(24.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.bg)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center,
+            .background(Brush.verticalGradient(listOf(colors.surface, colors.bg))),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         ) {
-            LogoMark(size = 72.dp)
-            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(colors.accentSoft)
+                    .border(1.dp, colors.accent.copy(alpha = 0.28f), RoundedCornerShape(30.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                LogoMark(size = 68.dp)
+            }
+            Spacer(Modifier.height(18.dp))
             Text(
                 "MailX",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
                 color = colors.text,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.7).sp,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "Sign in to your own mail server",
+                "Private mail for your own server",
                 color = colors.textMuted,
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(28.dp))
 
-            MxTextField(
-                value = origin,
-                onValueChange = { origin = it },
-                label = "Server URL",
-                enabled = !controller.busy,
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Next,
-            )
-            Spacer(Modifier.height(12.dp))
-            MxTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = "Email",
-                enabled = !controller.busy,
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Next,
-            )
-            Spacer(Modifier.height(12.dp))
-            MxTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = "Password",
-                enabled = !controller.busy,
-                password = true,
-                passwordVisible = showPassword,
-                onTogglePassword = { showPassword = !showPassword },
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-                onImeAction = { submit() },
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, cardShape)
+                    .padding(16.dp),
+            ) {
+                MxTextField(
+                    value = origin,
+                    onValueChange = { origin = it },
+                    label = "Server URL",
+                    enabled = !controller.busy,
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Next,
+                )
+                Spacer(Modifier.height(10.dp))
+                MxTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = "Email",
+                    enabled = !controller.busy,
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                )
+                Spacer(Modifier.height(10.dp))
+                MxTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = "Password",
+                    enabled = !controller.busy,
+                    password = true,
+                    passwordVisible = showPassword,
+                    onTogglePassword = { showPassword = !showPassword },
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                    onImeAction = { submit() },
+                )
 
-            val message = localError ?: controller.error
-            if (message != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    message,
-                    color = colors.danger,
-                    fontSize = 12.5.sp,
-                    modifier = Modifier.fillMaxWidth(),
+                val message = localError ?: controller.error
+                if (message != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        message,
+                        color = colors.danger,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.dangerSoft)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+                PillButton(
+                    label = if (controller.busy) "Signing in…" else "Sign in",
+                    onClick = { submit() },
+                    enabled = !controller.busy,
+                    loading = controller.busy,
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
-            PillButton(
-                label = if (controller.busy) "Signing in…" else "Sign in",
-                onClick = { submit() },
-                enabled = !controller.busy,
-                loading = controller.busy,
-            )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.success),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Mailbox password stays on your server",
+                    color = colors.textSubtle,
+                    fontSize = 11.5.sp,
+                )
+            }
+            Spacer(Modifier.height(3.dp))
             Text(
-                "Your mailbox password stays on the MailX server — this app only holds a revocable device token.",
+                "This device only holds a revocable token.",
                 color = colors.textSubtle,
                 fontSize = 11.5.sp,
                 textAlign = TextAlign.Center,
