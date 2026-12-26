@@ -163,6 +163,47 @@ class ApiClient(
             executeData(postJson(origin, "/api/v1/messages/$id/archive", token, "{}"), MoveResult.serializer())
         }
 
+    suspend fun moveMessage(
+        origin: String,
+        token: String,
+        id: String,
+        folderId: String,
+    ): ApiResult<MoveResult> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(MoveRequest.serializer(), MoveRequest(folderId))
+        executeData(postJson(origin, "/api/v1/messages/$id/move", token, body), MoveResult.serializer())
+    }
+
+    suspend fun bulkMessages(
+        origin: String,
+        token: String,
+        ids: List<String>,
+        action: String,
+    ): ApiResult<BulkResult> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(BulkRequest.serializer(), BulkRequest(ids, action))
+        executeData(postJson(origin, "/api/v1/messages/bulk", token, body), BulkResult.serializer())
+    }
+
+    suspend fun registerPush(
+        origin: String,
+        token: String,
+        request: RegisterPushRequest,
+    ): ApiResult<RegisterPushResult> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(RegisterPushRequest.serializer(), request)
+        executeData(postJson(origin, "/api/v1/push/register", token, body), RegisterPushResult.serializer())
+    }
+
+    suspend fun unregisterPush(origin: String, token: String, instance: String): ApiResult<UnregisterPushResult> =
+        withContext(Dispatchers.IO) {
+            val encoded = java.net.URLEncoder.encode(instance, "UTF-8")
+            val request = Request.Builder()
+                .url("${origin.trimEnd('/')}/api/v1/push/register?instance=$encoded")
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer $token")
+                .delete()
+                .build()
+            executeData(request, UnregisterPushResult.serializer())
+        }
+
     suspend fun deleteMessage(origin: String, token: String, id: String): ApiResult<DeleteResult> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()

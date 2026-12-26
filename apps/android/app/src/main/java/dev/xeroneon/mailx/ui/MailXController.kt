@@ -1,6 +1,9 @@
 package dev.xeroneon.mailx.ui
 
+import android.app.DownloadManager
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +11,7 @@ import dev.xeroneon.mailx.MailXApplication
 import dev.xeroneon.mailx.data.AccountDto
 import dev.xeroneon.mailx.data.AddressDto
 import dev.xeroneon.mailx.data.ApiResult
+import dev.xeroneon.mailx.data.AttachmentDto
 import dev.xeroneon.mailx.data.FolderDto
 import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
@@ -17,6 +21,7 @@ import dev.xeroneon.mailx.data.SendMessageRequest
 import dev.xeroneon.mailx.data.UpdateFlagsRequest
 import dev.xeroneon.mailx.domain.AuthRules
 import dev.xeroneon.mailx.domain.MailRules
+import dev.xeroneon.mailx.push.MailXPushService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,6 +90,10 @@ class MailXController(private val app: MailXApplication) {
     var searchResults by mutableStateOf<List<MessageSummaryDto>>(emptyList())
         private set
     var searching by mutableStateOf(false)
+        private set
+    var selectedIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var movePickerOpen by mutableStateOf(false)
         private set
 
     val origin: String
@@ -260,6 +269,7 @@ class MailXController(private val app: MailXApplication) {
     }
 
     private suspend fun finishMessageAction(id: String, notice: String) {
+        movePickerOpen = false
         closeMessage()
         messages = messages.filterNot { it.id == id }
         searchResults = searchResults.filterNot { it.id == id }
@@ -267,6 +277,98 @@ class MailXController(private val app: MailXApplication) {
         loadFolders()
         delay(4000)
         sentNotice = null
+    }
+
+    fun toggleSelection(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    fun clearSelection() {
+        selectedIds = emptySet()
+        movePickerOpen = false
+    }
+
+    fun bulkActionAsync(action: String) {
+        val ids = selectedIds.toList()
+        if (ids.isEmpty()) return
+        val o = origin
+        val t = token() ?: return
+        error = null
+        scope.launch {
+            when (val res = app.api.bulkMessages(o, t, ids, action)) {
+                is ApiResult.Ok -> {
+                    val result = res.value
+                    selectedIds = emptySet()
+                    sentNotice = buildString {
+                        append(result.updated)
+                        append(if (result.updated == 1) " message updated" else " messages updated")
+                        if (result.failed > 0) append(" · ${result.failed} failed")
+                        append('.')
+                    }
+                    loadFolders()
+                    if (searchTerm.isNotBlank()) searchAsync(searchTerm)
+                    delay(4000)
+                    sentNotice = null
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    fun openMovePicker() {
+        movePickerOpen = true
+    }
+
+    fun closeMovePicker() {
+        movePickerOpen = false
+    }
+
+    fun moveSelectedAsync(folderId: String) {
+        val detail = selectedMessage ?: return
+        val o = origin
+        val t = token() ?: return
+        movePickerOpen = false
+        error = null
+        scope.launch {
+            when (val res = app.api.moveMessage(o, t, detail.id, folderId)) {
+                is ApiResult.Ok -> finishMessageAction(detail.id, "Message moved.")
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    fun downloadAttachmentAsync(attachment: AttachmentDto) {
+        val t = token()
+        if (t == null) {
+            error = "You are not signed in."
+            return
+        }
+        val manager = app.getSystemService(DownloadManager::class.java)
+        if (manager == null) {
+            error = "Downloads are unavailable on this device."
+            return
+        }
+        val safeName = attachment.filename
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .ifBlank { "attachment" }
+        val request = DownloadManager.Request(
+            Uri.parse("${origin.trimEnd('/')}/api/v1/attachments/${attachment.id}"),
+        )
+            .addRequestHeader("Authorization", "Bearer $t")
+            .setTitle(safeName)
+            .setDescription("MailX attachment")
+            .setMimeType(attachment.contentType.ifBlank { "application/octet-stream" })
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, safeName)
+        runCatching { manager.enqueue(request) }
+            .onSuccess {
+                sentNotice = "Downloading $safeName…"
+                scope.launch {
+                    delay(4000)
+                    if (sentNotice == "Downloading $safeName…") sentNotice = null
+                }
+            }
+            .onFailure { error = "Could not start the download." }
     }
 
     fun openCompose() {
@@ -489,8 +591,13 @@ class MailXController(private val app: MailXApplication) {
         if (busy) return
         busy = true
         val t = token()
-        if (t != null) app.api.logout(origin, t)
+        if (t != null) {
+            app.api.unregisterPush(origin, t, MailXApplication.PUSH_INSTANCE)
+            app.api.logout(origin, t)
+        }
+        MailXPushService.unregisterWithDistributor(app)
         app.tokens.clear()
+        clearSelection()
         me = null
         account = null
         folders = emptyList()
@@ -588,6 +695,7 @@ class MailXController(private val app: MailXApplication) {
         messages = emptyList()
         messagesTotal = 0
         clearSearch()
+        clearSelection()
         error = null
         loadMessages()
     }

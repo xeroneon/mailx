@@ -17,6 +17,8 @@ export type ApiConfig = {
   syncIntervalMs: number
   /** Max wait on a UnifiedPush endpoint POST before dropping it (M4). */
   pushTimeoutMs: number
+  /** IANA timezone used to evaluate notification quiet hours. */
+  timeZone: string
   /** Newest envelopes fetched per folder on the first sync (incremental after). */
   initialSyncLimit: number
 }
@@ -57,6 +59,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     version: env.MAILX_VERSION?.trim() || MAILX_VERSION,
     syncIntervalMs: intFromEnv(env.MAILX_SYNC_INTERVAL_MS, 120_000),
     pushTimeoutMs: intFromEnv(env.MAILX_PUSH_TIMEOUT_MS, 4000),
+    timeZone: env.MAILX_TIMEZONE?.trim() || 'America/Los_Angeles',
     initialSyncLimit: intFromEnv(env.MAILX_INITIAL_SYNC_LIMIT, 120),
   }
 }

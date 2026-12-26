@@ -2,6 +2,7 @@ import {
   API_PREFIX,
   ERROR_CODES,
   connectAccountRequestSchema,
+  bulkMessagesRequestSchema,
   moveMessageRequestSchema,
   readMessageRequestSchema,
   saveDraftRequestSchema,
@@ -518,6 +519,83 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     deleteMessageLocal(db, message.id)
     if (deps.engine) void deps.engine.syncAccount(account.id).catch(() => undefined)
     return reply.send({ ok: true, data: { deleted: true, trashed: false } })
+  })
+
+  // ── Bulk organization (M3) ─────────────────────────────────────────────────
+  app.post(`${API_PREFIX}/messages/bulk`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const parsed = parseBody(bulkMessagesRequestSchema, req.body ?? {})
+    if (!parsed.ok) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Invalid request body.', parsed.details)
+    }
+    const { ids, action } = parsed.data
+    let updated = 0
+    let failed = 0
+    let movedAny = false
+    let syncAccountId: string | null = null
+    for (const id of ids) {
+      const message = getMessageForUser(db, id, user.id)
+      if (!message) {
+        failed += 1
+        continue
+      }
+      const account = getAccount(db, message.accountId)
+      const folder = getFolderById(db, message.folderId)
+      if (!account || !folder) {
+        failed += 1
+        continue
+      }
+      const creds = credentialsFromAccount(account)
+      try {
+        if (action === 'read' || action === 'unread') {
+          const read = action === 'read'
+          if (message.seen !== read) await gateway.setSeen(creds, folder.path, message.uid, read)
+          updateMessageFlags(db, message.id, { seen: read }, now())
+          updated += 1
+        } else if (action === 'star' || action === 'unstar') {
+          const on = action === 'star'
+          await gateway.setFlagged(creds, folder.path, message.uid, on)
+          updateMessageFlags(db, message.id, { starred: on, flagged: on }, now())
+          updated += 1
+        } else if (action === 'archive') {
+          const archive =
+            listFolders(db, account.id).find((item) => item.role === 'archive') ??
+            listFolders(db, account.id).find((item) => item.path.toLowerCase() === 'archive')
+          if (!archive) throw new Error('No archive folder')
+          if (archive.id !== folder.id) {
+            await gateway.moveMessage(creds, folder.path, message.uid, archive.path)
+            deleteMessageLocal(db, message.id)
+            movedAny = true
+            syncAccountId = account.id
+          }
+          updated += 1
+        } else {
+          const trash = listFolders(db, account.id).find((item) => item.role === 'trash')
+          if (trash && folder.role !== 'trash') {
+            if (trash.id !== folder.id) {
+              await gateway.moveMessage(creds, folder.path, message.uid, trash.path)
+              deleteMessageLocal(db, message.id)
+              movedAny = true
+              syncAccountId = account.id
+            }
+          } else {
+            await gateway.deleteMessages(creds, folder.path, [message.uid])
+            deleteMessageLocal(db, message.id)
+            movedAny = true
+            syncAccountId = account.id
+          }
+          updated += 1
+        }
+      } catch (err) {
+        req.log.warn({ err, messageId: message.id, action }, 'bulk message action failed for one id')
+        failed += 1
+      }
+    }
+    if (movedAny && syncAccountId && deps.engine) {
+      void deps.engine.syncAccount(syncAccountId).catch(() => undefined)
+    }
+    return reply.send({ ok: true, data: { updated, failed } })
   })
 
   // ── Send (M2) ──────────────────────────────────────────────────────────────

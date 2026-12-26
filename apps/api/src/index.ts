@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify'
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { ImapflowGateway } from './mail/gateway.ts'
+import { PushNotifier } from './mail/push.ts'
 import { SyncEngine } from './mail/sync.ts'
 
 const config = loadConfig()
@@ -15,6 +16,15 @@ bootstrap(db)
 
 const gateway = new ImapflowGateway()
 let logApp: FastifyInstance | null = null
+const notifier = new PushNotifier({
+  db,
+  timeoutMs: config.pushTimeoutMs,
+  publicUrl: config.publicUrl,
+  timeZone: config.timeZone,
+  log: (fields, message) => {
+    if (logApp) logApp.log.info(fields, message)
+  },
+})
 const engine = new SyncEngine({
   db,
   gateway,
@@ -22,9 +32,13 @@ const engine = new SyncEngine({
   log: (fields, message) => {
     if (logApp) logApp.log.info(fields, message)
   },
+  onNewMail: async (events) => {
+    const result = await notifier.notifyNewMail(events)
+    if (logApp) logApp.log.info(result, 'new mail push fan-out')
+  },
 })
 
-const app = buildApp({ config, db, gateway, engine })
+const app = buildApp({ config, db, gateway, engine, notifier })
 logApp = app
 
 let closing = false

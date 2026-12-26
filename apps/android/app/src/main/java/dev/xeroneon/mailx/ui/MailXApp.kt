@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.mailx.MailXApplication
+import dev.xeroneon.mailx.push.MailXPushService
 import dev.xeroneon.mailx.ui.components.LogoMark
 import dev.xeroneon.mailx.ui.screens.AuthScreen
 import dev.xeroneon.mailx.ui.screens.ComposeScreen
@@ -31,6 +32,22 @@ fun MailXApp(app: MailXApplication) {
     MailXTheme {
         val colors = LocalMx.current
         LaunchedEffect(Unit) { controller.start() }
+        LaunchedEffect(controller.boot) {
+            if (controller.boot == Boot.SignedIn) {
+                MailXPushService.registerWithDistributor(app)
+                app.pendingPushMessageId?.let { id ->
+                    app.pendingPushMessageId = null
+                    controller.openMessageAsync(id)
+                }
+            }
+        }
+        LaunchedEffect(app.pendingPushMessageId) {
+            val id = app.pendingPushMessageId
+            if (controller.boot == Boot.SignedIn && id != null) {
+                app.pendingPushMessageId = null
+                controller.openMessageAsync(id)
+            }
+        }
         Surface(modifier = Modifier.fillMaxSize(), color = colors.bg) {
             when (controller.boot) {
                 Boot.Checking -> SplashScreen()

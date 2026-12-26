@@ -17,6 +17,7 @@ import {
   type Db,
 } from '@mailx/db'
 import { credentialsFromAccount, type MailGateway } from './types.ts'
+import type { NewMailEvent } from './push.ts'
 
 export type SyncLog = (fields: Record<string, unknown>, message: string) => void
 
@@ -26,6 +27,8 @@ export type SyncEngineOptions = {
   now?: () => number
   initialLimit?: number
   log?: SyncLog
+  /** Called after an incremental sync inserts unseen inbox mail (M4 push). */
+  onNewMail?: (events: NewMailEvent[]) => void | Promise<void>
 }
 
 /**
@@ -43,6 +46,7 @@ export class SyncEngine {
   private readonly now: () => number
   private readonly initialLimit: number
   private readonly log: SyncLog
+  private readonly onNewMail?: (events: NewMailEvent[]) => void | Promise<void>
   private readonly inFlight = new Map<string, Promise<void>>()
   private timer: NodeJS.Timeout | null = null
 
@@ -52,6 +56,7 @@ export class SyncEngine {
     this.now = opts.now ?? (() => Date.now())
     this.initialLimit = Math.max(1, opts.initialLimit ?? 120)
     this.log = opts.log ?? (() => undefined)
+    this.onNewMail = opts.onNewMail
   }
 
   /** Kick off the periodic timer (full sync now, then every `intervalMs`). */
@@ -98,6 +103,7 @@ export class SyncEngine {
     const account = getAccount(this.db, accountId)
     if (!account) return
     const creds = credentialsFromAccount(account)
+    const newMailEvents: NewMailEvent[] = []
     try {
       const remoteFolders = await this.gateway.listFolders(creds)
       const mapped = remoteFolders
@@ -159,10 +165,12 @@ export class SyncEngine {
 
           if (start !== null && start <= end) {
             try {
+              const incremental =
+                folder.uidNext !== null && !uidValidityChanged && start === folder.uidNext
               const envelopes = await this.gateway.fetchEnvelopes(creds, remote.path, start, end)
               for (const env of envelopes) {
                 const dateMs = env.dateMs ?? env.internalDateMs ?? syncedAt
-                insertMessage(this.db, {
+                const inserted = insertMessage(this.db, {
                   id: newId('msg'),
                   accountId,
                   folderId: folder.id,
@@ -190,6 +198,23 @@ export class SyncEngine {
                   snippet: '',
                   now: syncedAt,
                 })
+                if (
+                  role === 'inbox' &&
+                  incremental &&
+                  inserted.inserted &&
+                  !isSeenFlags(env.flags) &&
+                  this.onNewMail
+                ) {
+                  const sender = env.from[0]
+                  newMailEvents.push({
+                    userId: account.userId,
+                    accountId,
+                    messageId: inserted.message.id,
+                    senderName: sender?.name?.trim() || sender?.email || 'New mail',
+                    senderEmail: sender?.email ?? '',
+                    subject: env.subject || '(no subject)',
+                  })
+                }
               }
             } catch (err) {
               fetchError = err instanceof Error ? err.message : 'sync failed'
@@ -227,6 +252,13 @@ export class SyncEngine {
         { accountId, folders: mapped.length, folderErrors: folderErrors.length },
         'mail sync complete',
       )
+      if (newMailEvents.length > 0 && this.onNewMail) {
+        try {
+          await this.onNewMail(newMailEvents)
+        } catch (err) {
+          this.log({ accountId, err }, 'new mail notification fan-out failed')
+        }
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Sync failed.'
       setAccountSyncState(this.db, accountId, {

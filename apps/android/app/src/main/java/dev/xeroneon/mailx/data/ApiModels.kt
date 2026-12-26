@@ -234,3 +234,37 @@ data class DeleteResult(
     val deleted: Boolean = true,
     val trashed: Boolean = false,
 )
+
+@Serializable
+data class MoveRequest(val folderId: String)
+
+@Serializable
+data class BulkRequest(
+    val ids: List<String>,
+    val action: String,
+)
+
+@Serializable
+data class BulkResult(
+    val updated: Int = 0,
+    val failed: Int = 0,
+)
+
+@Serializable
+data class RegisterPushRequest(
+    val endpoint: String,
+    val instance: String,
+    val deviceName: String? = null,
+)
+
+@Serializable
+data class RegisterPushResult(
+    val registered: Boolean = true,
+    val endpointCount: Int = 0,
+)
+
+@Serializable
+data class UnregisterPushResult(
+    val unregistered: Boolean = true,
+    val endpointCount: Int = 0,
+)

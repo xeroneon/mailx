@@ -23,8 +23,17 @@ class AppPrefs(context: Context) {
         prefs.edit().putString(KEY_EMAIL, email).apply()
     }
 
+    fun pushEndpoint(): String? = prefs.getString(KEY_PUSH_ENDPOINT, null)?.takeIf { it.isNotBlank() }
+
+    fun savePushEndpoint(endpoint: String?) {
+        prefs.edit().apply {
+            if (endpoint.isNullOrBlank()) remove(KEY_PUSH_ENDPOINT) else putString(KEY_PUSH_ENDPOINT, endpoint)
+        }.apply()
+    }
+
     private companion object {
         const val KEY_ORIGIN = "server_origin"
         const val KEY_EMAIL = "account_email"
+        const val KEY_PUSH_ENDPOINT = "push_endpoint"
     }
 }

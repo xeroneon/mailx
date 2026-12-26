@@ -123,4 +123,33 @@ export const SCHEMA_SQL: string[] = [
     body_text,
     tokenize = 'unicode61'
   )`,
+  // M4: UnifiedPush endpoints registered by Android distributors (one row per
+  // app instance), per-user notification preferences and delivery dedupe.
+  `CREATE TABLE IF NOT EXISTS push_endpoints (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL,
+    instance TEXT NOT NULL,
+    device_name TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(user_id, instance)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_push_endpoints_user ON push_endpoints(user_id)`,
+  `CREATE TABLE IF NOT EXISTS notification_prefs (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    quiet_start TEXT NOT NULL DEFAULT '22:00',
+    quiet_end TEXT NOT NULL DEFAULT '07:00',
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS push_deliveries (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint_id TEXT NOT NULL REFERENCES push_endpoints(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL,
+    sent_at INTEGER NOT NULL,
+    ok INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(endpoint_id, message_id)
+  )`,
 ]

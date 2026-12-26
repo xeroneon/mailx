@@ -5,9 +5,11 @@ import android.text.method.LinkMovementMethod
 import android.util.TypedValue
 import android.widget.TextView
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -91,6 +94,9 @@ fun MailScreen(controller: MailXController) {
     BackHandler(enabled = controller.selectedMessage != null) {
         controller.closeMessage()
     }
+    BackHandler(enabled = controller.selectedIds.isNotEmpty()) {
+        controller.clearSelection()
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -126,6 +132,9 @@ fun MailScreen(controller: MailXController) {
                         .background(colors.border),
                 )
                 MailSearchBar(controller)
+                if (controller.selectedIds.isNotEmpty()) {
+                    SelectionBar(controller)
+                }
             }
             if (controller.openingMessage || controller.refreshing || controller.searching) {
                 LinearProgressIndicator(
@@ -188,6 +197,8 @@ fun MailScreen(controller: MailXController) {
                         onToggleRead = { controller.toggleReadAsync() },
                         onArchive = { controller.archiveSelectedAsync() },
                         onDelete = { controller.deleteSelectedAsync() },
+                        onMove = { controller.openMovePicker() },
+                        onDownloadAttachment = { att -> controller.downloadAttachmentAsync(att) },
                         onOpenMessage = { id -> controller.openMessageAsync(id) },
                     )
                 } else {
@@ -196,14 +207,83 @@ fun MailScreen(controller: MailXController) {
             }
         }
     }
+    if (controller.movePickerOpen) {
+        MovePickerDialog(controller)
+    }
+}
+
+@Composable
+private fun SelectionBar(controller: MailXController) {
+    val colors = LocalMx.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "${controller.selectedIds.size} selected",
+            color = colors.text,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        ReaderChip(label = "Archive", onClick = { controller.bulkActionAsync("archive") })
+        ReaderChip(label = "Trash", onClick = { controller.bulkActionAsync("trash") })
+        ReaderChip(label = "Read", onClick = { controller.bulkActionAsync("read") })
+        ReaderChip(label = "Unread", onClick = { controller.bulkActionAsync("unread") })
+        ReaderChip(label = "Star", onClick = { controller.bulkActionAsync("star") })
+        ReaderChip(label = "Clear", onClick = { controller.clearSelection() })
+    }
+}
+
+@Composable
+private fun MovePickerDialog(controller: MailXController) {
+    val colors = LocalMx.current
+    val currentFolder = controller.selectedMessage?.let { msg ->
+        controller.folders.firstOrNull { it.id == msg.folderId }
+    }
+    AlertDialog(
+        onDismissRequest = { controller.closeMovePicker() },
+        containerColor = colors.surface,
+        title = { Text("Move to folder", color = colors.text, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                controller.folders
+                    .filter { it.id != currentFolder?.id && it.role != "drafts" }
+                    .forEach { folder ->
+                        TextButton(
+                            onClick = { controller.moveSelectedAsync(folder.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                folder.name,
+                                color = colors.text,
+                                fontSize = 14.sp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { controller.closeMovePicker() }) {
+                Text("Cancel", color = colors.textMuted)
+            }
+        },
+    )
 }
 
 @Composable
 private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: CoroutineScope) {
     val colors = LocalMx.current
     val searching = controller.searchTerm.isNotBlank()
+    val selecting = controller.selectedIds.isNotEmpty()
     val unread = controller.currentFolder?.unreadCount ?: 0
-    val subtitle = if (searching) {
+    val subtitle = if (selecting) {
+        "${controller.selectedIds.size} selected · long-press to toggle"
+    } else if (searching) {
         if (controller.searching) "Searching…" else "${controller.searchResults.size} results"
     } else if (unread > 0) {
         "${controller.messagesTotal} messages · $unread unread"
@@ -228,7 +308,9 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                if (searching) {
+                if (selecting) {
+                    "Selected"
+                } else if (searching) {
                     "Search"
                 } else {
                     controller.currentFolder?.name?.let { if (it == "INBOX") "Inbox" else it } ?: "Mail"
@@ -609,7 +691,16 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
                 } else {
                     null
                 },
-                onClick = { controller.openMessageAsync(message.id) },
+                selectionMode = controller.selectedIds.isNotEmpty(),
+                selected = message.id in controller.selectedIds,
+                onClick = {
+                    if (controller.selectedIds.isNotEmpty()) {
+                        controller.toggleSelection(message.id)
+                    } else {
+                        controller.openMessageAsync(message.id)
+                    }
+                },
+                onLongClick = { controller.toggleSelection(message.id) },
             )
         }
     }
@@ -620,11 +711,15 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
  * dark nav card under a horizontal violet wash (stronger when unread), primary
  * subject, meta line, snippet and a neutral attachment marker.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageRow(
     message: MessageSummaryDto,
     folderLabel: String? = null,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = LocalMx.current
     val name = MailRules.senderLabel(message.from)
@@ -639,7 +734,7 @@ private fun MessageRow(
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .clip(cardShape)
-            .background(cardBg)
+            .background(if (selected) colors.surfaceRaised else cardBg)
             .background(
                 Brush.horizontalGradient(
                     listOf(
@@ -648,7 +743,10 @@ private fun MessageRow(
                     ),
                 ),
             )
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { onLongClick?.invoke() },
+            )
             .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -663,7 +761,25 @@ private fun MessageRow(
             )
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (unread) {
+                if (selectionMode) {
+                    Box(
+                        modifier = Modifier
+                            .size(17.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (selected) colors.accent else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (selected) colors.accent else colors.border,
+                                RoundedCornerShape(6.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            Text("✓", color = colors.onAccent, fontSize = 11.sp, lineHeight = 11.sp)
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                } else if (unread) {
                     Box(
                         modifier = Modifier
                             .size(6.dp)
@@ -727,6 +843,8 @@ private fun ReaderView(
     onToggleRead: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
+    onMove: () -> Unit,
+    onDownloadAttachment: (dev.xeroneon.mailx.data.AttachmentDto) -> Unit,
     onOpenMessage: (String) -> Unit,
 ) {
     val colors = LocalMx.current
@@ -815,6 +933,7 @@ private fun ReaderView(
                     label = if (folderRole == "trash") "Delete forever" else "Trash",
                     onClick = onDelete,
                 )
+                ReaderChip(label = "Move…", onClick = onMove)
             }
 
             if (thread.size > 1) {
@@ -904,6 +1023,7 @@ private fun ReaderView(
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.surfaceRaised)
                             .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .clickable { onDownloadAttachment(att) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

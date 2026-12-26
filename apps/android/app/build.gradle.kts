@@ -93,6 +93,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.security.crypto)
+    implementation(libs.unifiedpush.connector)
 
     testImplementation(libs.junit)
 }

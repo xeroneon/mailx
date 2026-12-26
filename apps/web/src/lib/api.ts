@@ -161,5 +161,40 @@ export const apiDeleteMessage = (messageId: string) =>
     { method: 'DELETE' },
   )
 
+export type BulkAction = 'archive' | 'trash' | 'read' | 'unread' | 'star' | 'unstar'
+
+export const apiBulkMessages = (ids: string[], action: BulkAction) =>
+  apiRequest<{ updated: number; failed: number }>('/api/v1/messages/bulk', {
+    method: 'POST',
+    body: JSON.stringify({ ids, action }),
+  })
+
+export type PushSettings = {
+  enabled: boolean
+  quietStart: string
+  quietEnd: string
+  endpointCount: number
+  timezone: string
+}
+
+export const apiPushSettings = () =>
+  apiRequest<{ settings: PushSettings }>('/api/v1/push/settings')
+
+export const apiUpdatePushSettings = (input: {
+  enabled?: boolean
+  quietStart?: string
+  quietEnd?: string
+}) =>
+  apiRequest<{ settings: PushSettings }>('/api/v1/push/settings', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+
+export const apiTestPush = () =>
+  apiRequest<{ sent: number; failed: number }>('/api/v1/push/test', {
+    method: 'POST',
+    body: '{}',
+  })
+
 export const attachmentUrl = (attachmentId: string) =>
   `/api/v1/attachments/${encodeURIComponent(attachmentId)}`

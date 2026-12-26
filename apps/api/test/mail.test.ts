@@ -504,6 +504,69 @@ describe('sync + read routes', () => {
     expect(gateway.movedCalls[1]).toMatchObject({ path: 'INBOX', uid: older.uid, destinationPath: 'Trash' })
   })
 
+  it('bulk updates flags and moves/trashes selected messages', async () => {
+    gateway.store.folders.push(
+      {
+        path: 'Archive',
+        name: 'Archive',
+        delimiter: '/',
+        specialUse: '\\Archive',
+        uidValidity: 50,
+        uidNext: 1,
+        totalCount: 0,
+        unreadCount: 0,
+      },
+      {
+        path: 'Trash',
+        name: 'Trash',
+        delimiter: '/',
+        specialUse: '\\Trash',
+        uidValidity: 60,
+        uidNext: 1,
+        totalCount: 0,
+        unreadCount: 0,
+      },
+    )
+    const { cookie, accountId } = await setupSynced()
+    const headers = { cookie, origin: 'http://localhost:3300', host: 'localhost:3300' }
+    const folders = (
+      await app.inject({ method: 'GET', url: `/api/v1/accounts/${accountId}/folders`, headers })
+    ).json().data.folders
+    const inbox = folders.find((f: { role: string }) => f.role === 'inbox')
+    const items = (
+      await app.inject({ method: 'GET', url: `/api/v1/folders/${inbox.id}/messages`, headers })
+    ).json().data.items
+    const ids = items.map((m: { id: string }) => m.id)
+    expect(ids.length).toBeGreaterThanOrEqual(2)
+
+    const starred = await app.inject({
+      method: 'POST',
+      url: '/api/v1/messages/bulk',
+      headers,
+      payload: { ids: [ids[0], ids[1], 'msg_missing'], action: 'star' },
+    })
+    expect(starred.statusCode).toBe(200)
+    expect(starred.json().data).toEqual({ updated: 2, failed: 1 })
+    expect(gateway.flaggedCalls).toHaveLength(2)
+
+    const archived = await app.inject({
+      method: 'POST',
+      url: '/api/v1/messages/bulk',
+      headers,
+      payload: { ids: [ids[0], ids[1]], action: 'archive' },
+    })
+    expect(archived.statusCode).toBe(200)
+    expect(archived.json().data).toEqual({ updated: 2, failed: 0 })
+    expect(gateway.movedCalls.map((call) => call.destinationPath)).toEqual(['Archive', 'Archive'])
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/api/v1/messages/bulk',
+      headers,
+      payload: { ids: [], action: 'star' },
+    })
+    expect(bad.statusCode).toBe(400)
+  })
+
   it('incrementally fetches only new UIDs and resets on UIDVALIDITY change', async () => {
     const { cookie, accountId } = await setupSynced()
     const folders = (

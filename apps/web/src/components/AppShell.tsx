@@ -5,6 +5,7 @@ import {
   ApiError,
   apiAccounts,
   apiArchiveMessage,
+  apiBulkMessages,
   apiConnectAccount,
   apiDeleteDraft,
   apiDeleteMessage,
@@ -13,12 +14,17 @@ import {
   apiMarkRead,
   apiMessage,
   apiMessages,
+  apiMoveMessage,
+  apiPushSettings,
   apiSaveDraft,
   apiSearch,
   apiSendMessage,
   apiSyncAccount,
+  apiTestPush,
   apiThread,
   apiUpdateFlags,
+  apiUpdatePushSettings,
+  type BulkAction,
   attachmentUrl,
 } from '~/lib/api'
 import { formatBytes, formatRelative, formatShortDate, initialsFromName } from '~/lib/format'
@@ -298,6 +304,14 @@ function MailWorkspace({
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selectMode, setSelectMode] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [showNotifications, setShowNotifications] = useState(false)
+  const [pushNotice, setPushNotice] = useState<string | null>(null)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [quietStart, setQuietStart] = useState('22:00')
+  const [quietEnd, setQuietEnd] = useState('07:00')
   const autoReadRef = useRef<string | null>(null)
   const lastMessageIdRef = useRef<string | null>(null)
 
@@ -433,6 +447,109 @@ function MailWorkspace({
       }, 2500)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not delete the message.')
+    }
+  }
+
+  const pushQuery = useQuery({
+    queryKey: ['push-settings'],
+    queryFn: apiPushSettings,
+    enabled: showNotifications,
+  })
+  const pushSettings = pushQuery.data?.settings
+  useEffect(() => {
+    if (!pushSettings) return
+    setQuietStart(pushSettings.quietStart)
+    setQuietEnd(pushSettings.quietEnd)
+  }, [pushSettings])
+
+  async function savePush(patch: { enabled?: boolean; quietStart?: string; quietEnd?: string }) {
+    setPushBusy(true)
+    setPushNotice(null)
+    try {
+      const result = await apiUpdatePushSettings(patch)
+      queryClient.setQueryData(['push-settings'], result)
+      setPushNotice('Notification settings saved.')
+    } catch (err) {
+      setPushNotice(err instanceof Error ? err.message : 'Could not save notification settings.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  async function sendTestPush() {
+    setPushBusy(true)
+    setPushNotice(null)
+    try {
+      const result = await apiTestPush()
+      setPushNotice(
+        result.sent > 0
+          ? `Test sent to ${result.sent} device endpoint${result.sent === 1 ? '' : 's'}${result.failed ? `, ${result.failed} failed` : ''}.`
+          : result.failed > 0
+            ? `Test failed for ${result.failed} endpoint${result.failed === 1 ? '' : 's'}.`
+            : 'No devices registered yet — open MailX on Android with an ntfy distributor installed.',
+      )
+    } catch (err) {
+      setPushNotice(err instanceof Error ? err.message : 'Could not send the test notification.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function runBulk(action: BulkAction) {
+    if (selectedIds.size === 0 || bulkBusy) return
+    setBulkBusy(true)
+    setActionError(null)
+    try {
+      const result = await apiBulkMessages([...selectedIds], action)
+      setSelectedIds(new Set())
+      if (action === 'archive' || action === 'trash') {
+        setSelectMode(false)
+        setMessageId(null)
+      }
+      setSentNotice(
+        `${result.updated} message${result.updated === 1 ? '' : 's'} updated${result.failed ? ` · ${result.failed} failed` : ''}.`,
+      )
+      window.setTimeout(() => setSentNotice(null), 4000)
+      void queryClient.invalidateQueries({ queryKey: ['messages'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['messages'] })
+        void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      }, 2500)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update the selected messages.')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  async function handleMove(current: MessageDetail, folderId: string) {
+    if (!folderId) return
+    setActionError(null)
+    try {
+      await apiMoveMessage(current.id, folderId)
+      setMessageId(null)
+      setSentNotice('Message moved.')
+      window.setTimeout(() => setSentNotice(null), 4000)
+      void queryClient.invalidateQueries({ queryKey: ['messages'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['messages'] })
+        void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      }, 2500)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not move the message.')
     }
   }
 
@@ -647,6 +764,16 @@ function MailWorkspace({
             <span>{user.displayName}</span>
             <small>{user.email}</small>
           </div>
+          <button
+            className="mx-btn mx-btn-ghost"
+            type="button"
+            onClick={() => {
+              setPushNotice(null)
+              setShowNotifications(true)
+            }}
+          >
+            Notifications
+          </button>
           <button className="mx-btn mx-btn-ghost" type="button" onClick={onSignOut} disabled={signingOut}>
             {signingOut ? 'Signing out…' : 'Sign out'}
           </button>
@@ -665,9 +792,21 @@ function MailWorkspace({
           </div>
           <div className="mx-listhead-row">
             <h1>{searching ? 'Search' : (activeFolder?.name ?? 'Mail')}</h1>
-            <span className="mx-count">
-              {searching ? `${total} results` : `${total} messages`}
-            </span>
+            <div className="mx-listhead-actions">
+              <span className="mx-count">
+                {searching ? `${total} results` : `${total} messages`}
+              </span>
+              <button
+                type="button"
+                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                onClick={() => {
+                  setSelectMode((value) => !value)
+                  setSelectedIds(new Set())
+                }}
+              >
+                {selectMode ? 'Done' : 'Select'}
+              </button>
+            </div>
           </div>
           <form
             className="mx-search"
@@ -700,6 +839,31 @@ function MailWorkspace({
               </button>
             ) : null}
           </form>
+          {selectMode ? (
+            <div className="mx-bulkbar" role="toolbar" aria-label="Bulk actions">
+              <span className="mx-bulk-count">{selectedIds.size} selected</span>
+              {(
+                [
+                  ['archive', 'Archive'],
+                  ['trash', 'Trash'],
+                  ['read', 'Read'],
+                  ['unread', 'Unread'],
+                  ['star', 'Star'],
+                  ['unstar', 'Unstar'],
+                ] as Array<[BulkAction, string]>
+              ).map(([action, label]) => (
+                <button
+                  key={action}
+                  type="button"
+                  className="mx-btn mx-btn-ghost mx-btn-tiny"
+                  disabled={selectedIds.size === 0 || bulkBusy}
+                  onClick={() => runBulk(action)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <label className="mx-folder-select">
             <span className="mx-visually-hidden">Folder</span>
             <select
@@ -758,11 +922,16 @@ function MailWorkspace({
               <button
                 key={m.id}
                 type="button"
-                className={`mx-msg${m.seen ? '' : ' is-unread'}${m.id === messageId ? ' is-selected' : ''}`}
-                onClick={() => setMessageId(m.id)}
+                className={`mx-msg${m.seen ? '' : ' is-unread'}${m.id === messageId && !selectMode ? ' is-selected' : ''}${selectedIds.has(m.id) ? ' is-checked' : ''}`}
+                onClick={() => (selectMode ? toggleSelected(m.id) : setMessageId(m.id))}
               >
                 <span className="mx-msg-top">
                   <span className="mx-msg-from">
+                    {selectMode ? (
+                      <span className="mx-select-dot" aria-hidden="true">
+                        {selectedIds.has(m.id) ? '✓' : ''}
+                      </span>
+                    ) : null}
                     {m.seen ? null : <i className="mx-dot" aria-label="Unread" />}
                     {senderLabel(m.from)}
                   </span>
@@ -858,6 +1027,21 @@ function MailWorkspace({
                   ? 'Delete forever'
                   : 'Trash'}
               </button>
+              <select
+                className="mx-btn mx-btn-ghost mx-btn-tiny mx-move-select"
+                value=""
+                aria-label="Move to folder"
+                onChange={(event) => handleMove(detail, event.target.value)}
+              >
+                <option value="">Move to…</option>
+                {folders
+                  .filter((folder) => folder.id !== detail.folderId && folder.role !== 'drafts')
+                  .map((folder) => (
+                    <option key={folder.id} value={folder.id}>
+                      {folder.name}
+                    </option>
+                  ))}
+              </select>
               {folders.find((folder) => folder.id === detail.folderId)?.role === 'drafts' ? (
                 <button
                   className="mx-btn mx-btn-ghost mx-btn-tiny"
@@ -950,6 +1134,109 @@ function MailWorkspace({
           onSent={handleSent}
           onDraftSaved={handleDraftSaved}
         />
+      ) : null}
+
+      {showNotifications ? (
+        <div
+          className="mx-modal-backdrop"
+          role="presentation"
+          onMouseDown={() => setShowNotifications(false)}
+        >
+          <div
+            className="mx-notify-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Notifications"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="mx-composer-head">
+              <strong>Notifications</strong>
+              <button
+                type="button"
+                className="mx-composer-close"
+                aria-label="Close notifications"
+                onClick={() => setShowNotifications(false)}
+              >
+                ×
+              </button>
+            </div>
+            {pushQuery.isPending ? (
+              <p className="mx-list-note">Loading notification settings…</p>
+            ) : pushQuery.isError || !pushSettings ? (
+              <p className="mx-error" role="alert">
+                Could not load notification settings.
+              </p>
+            ) : (
+              <div className="mx-form">
+                <p className="mx-notify-note">
+                  New INBOX mail is pushed through UnifiedPush over your self-hosted ntfy server
+                  — no Google push. Install the ntfy app as a UnifiedPush distributor on Android
+                  and sign in to MailX there to link a device.
+                </p>
+                <label className="mx-check">
+                  <input
+                    type="checkbox"
+                    checked={pushSettings.enabled}
+                    disabled={pushBusy}
+                    onChange={(event) => void savePush({ enabled: event.target.checked })}
+                  />
+                  <span>New-mail push notifications</span>
+                </label>
+                <div className="mx-quiet-row">
+                  <label className="mx-field">
+                    <span>Quiet start</span>
+                    <input
+                      className="mx-input"
+                      type="time"
+                      value={quietStart}
+                      disabled={pushBusy}
+                      onChange={(event) => setQuietStart(event.target.value)}
+                      onBlur={() => {
+                        if (quietStart !== pushSettings.quietStart) void savePush({ quietStart })
+                      }}
+                    />
+                  </label>
+                  <label className="mx-field">
+                    <span>Quiet end</span>
+                    <input
+                      className="mx-input"
+                      type="time"
+                      value={quietEnd}
+                      disabled={pushBusy}
+                      onChange={(event) => setQuietEnd(event.target.value)}
+                      onBlur={() => {
+                        if (quietEnd !== pushSettings.quietEnd) void savePush({ quietEnd })
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="mx-meta-line">
+                  {pushSettings.endpointCount} linked device endpoint
+                  {pushSettings.endpointCount === 1 ? '' : 's'} · quiet hours evaluated in{' '}
+                  {pushSettings.timezone}
+                </p>
+                <div className="mx-composer-actions">
+                  <button
+                    type="button"
+                    className="mx-btn mx-btn-ghost"
+                    disabled={pushBusy || pushSettings.endpointCount === 0}
+                    onClick={() => void sendTestPush()}
+                  >
+                    {pushBusy ? 'Working…' : 'Send test notification'}
+                  </button>
+                  <button
+                    type="button"
+                    className="mx-btn mx-btn-primary"
+                    onClick={() => setShowNotifications(false)}
+                  >
+                    Done
+                  </button>
+                </div>
+                {pushNotice ? <p className="mx-notify-note">{pushNotice}</p> : null}
+              </div>
+            )}
+          </div>
+        </div>
       ) : null}
     </div>
   )

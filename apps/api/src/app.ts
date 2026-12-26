@@ -36,7 +36,9 @@ import { authData, meData } from './serialize.ts'
 import { ImapflowGateway } from './mail/gateway.ts'
 import type { SyncEngine } from './mail/sync.ts'
 import type { MailGateway } from './mail/types.ts'
+import { PushNotifier } from './mail/push.ts'
 import { registerMailRoutes } from './routes/mail.ts'
+import { registerPushRoutes } from './routes/push.ts'
 
 export type AppOptions = {
   config: ApiConfig
@@ -46,6 +48,7 @@ export type AppOptions = {
   gateway?: MailGateway
   engine?: SyncEngine
   sendRaw?: import('./mail/send.ts').RawMailer
+  notifier?: PushNotifier
 }
 
 const DUMMY_PASSWORD_HASH = hashPassword('mailx-timing-equalizer-not-a-real-password')
@@ -230,6 +233,18 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     sendRaw: opts.sendRaw,
     authDeps: deps,
   })
+
+  // ── Push notifications / UnifiedPush (M4) ─────────────────────────────────
+  const notifier =
+    opts.notifier ??
+    new PushNotifier({
+      db,
+      timeoutMs: config.pushTimeoutMs,
+      publicUrl: config.publicUrl,
+      timeZone: config.timeZone,
+      log: (fields, message) => app.log.info(fields, message),
+    })
+  registerPushRoutes(app, { db, config, now, authDeps: deps, notifier })
 
   app.setNotFoundHandler((_req, reply) =>
     fail(reply, 404, ERROR_CODES.notFound, 'Not found.'),

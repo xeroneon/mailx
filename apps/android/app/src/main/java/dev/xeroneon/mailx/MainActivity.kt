@@ -1,5 +1,10 @@
 package dev.xeroneon.mailx
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,6 +16,31 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as MailXApplication
+        handleIntent(intent)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
         setContent { MailXApp(app) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val messageId = intent?.getStringExtra(EXTRA_MESSAGE_ID)?.takeIf { it.isNotBlank() } ?: return
+        val app = application as MailXApplication
+        app.pendingPushMessageId = messageId
+        val manager = getSystemService(NotificationManager::class.java)
+        manager?.cancelAll()
+    }
+
+    companion object {
+        const val EXTRA_MESSAGE_ID = "mailx_message_id"
+        private const val REQUEST_NOTIFICATIONS = 9101
     }
 }

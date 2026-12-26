@@ -269,6 +269,66 @@ export const deleteMessageResponseSchema = okEnvelope(
   z.object({ deleted: z.literal(true), trashed: z.boolean() }),
 )
 
+export const bulkMessageActionSchema = z.enum([
+  'archive',
+  'trash',
+  'read',
+  'unread',
+  'star',
+  'unstar',
+])
+
+export const bulkMessagesRequestSchema = z.object({
+  ids: z.array(z.string().min(1).max(64)).min(1).max(100),
+  action: bulkMessageActionSchema,
+})
+
+export const bulkMessagesResponseSchema = okEnvelope(
+  z.object({ updated: z.number().int().nonnegative(), failed: z.number().int().nonnegative() }),
+)
+
+const quietTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM (24-hour).')
+
+export const pushSettingsResponseSchema = okEnvelope(
+  z.object({
+    settings: z.object({
+      enabled: z.boolean(),
+      quietStart: z.string(),
+      quietEnd: z.string(),
+      endpointCount: z.number().int().nonnegative(),
+      timezone: z.string(),
+    }),
+  }),
+)
+
+export const updatePushSettingsRequestSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    quietStart: quietTimeSchema.optional(),
+    quietEnd: quietTimeSchema.optional(),
+  })
+  .refine(
+    (value) =>
+      value.enabled !== undefined || value.quietStart !== undefined || value.quietEnd !== undefined,
+    { message: 'Provide enabled, quietStart or quietEnd.' },
+  )
+
+export const registerPushRequestSchema = z.object({
+  endpoint: z.string().url().max(2048),
+  instance: z.string().min(1).max(120),
+  deviceName: z.string().max(120).optional(),
+})
+
+export const registerPushResponseSchema = okEnvelope(
+  z.object({ registered: z.literal(true), endpointCount: z.number().int().nonnegative() }),
+)
+
+export const testPushResponseSchema = okEnvelope(
+  z.object({ sent: z.number().int().nonnegative(), failed: z.number().int().nonnegative() }),
+)
+
 export const searchResponseSchema = okEnvelope(
   z.object({ items: z.array(messageSummarySchema), total: z.number().int().nonnegative() }),
 )
@@ -286,6 +346,10 @@ export type ThreadData = z.infer<typeof threadResponseSchema>['data']
 export type SearchData = z.infer<typeof searchResponseSchema>['data']
 export type UpdateFlagsInput = z.infer<typeof updateFlagsRequestSchema>
 export type MoveMessageInput = z.infer<typeof moveMessageRequestSchema>
+export type BulkMessagesInput = z.infer<typeof bulkMessagesRequestSchema>
+export type PushSettingsData = z.infer<typeof pushSettingsResponseSchema>['data']
+export type UpdatePushSettingsInput = z.infer<typeof updatePushSettingsRequestSchema>
+export type RegisterPushInput = z.infer<typeof registerPushRequestSchema>
 export type HealthData = z.infer<typeof healthDataSchema>
 export type PublicUser = z.infer<typeof publicUserSchema>
 export type SessionInfo = z.infer<typeof sessionInfoSchema>

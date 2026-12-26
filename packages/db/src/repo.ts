@@ -1071,6 +1071,162 @@ export function deleteMessageLocal(db: Db, messageId: string): void {
   db.prepare('DELETE FROM messages WHERE id = ?').run(messageId)
 }
 
+export type PushEndpoint = {
+  id: string
+  userId: string
+  endpoint: string
+  instance: string
+  deviceName: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+export type NotificationPrefs = {
+  userId: string
+  enabled: boolean
+  quietStart: string
+  quietEnd: string
+  updatedAt: number
+}
+
+type PushEndpointRow = {
+  id: string
+  user_id: string
+  endpoint: string
+  instance: string
+  device_name: string | null
+  created_at: number
+  updated_at: number
+}
+
+function mapPushEndpoint(row: PushEndpointRow): PushEndpoint {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    endpoint: row.endpoint,
+    instance: row.instance,
+    deviceName: row.device_name,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+export function listPushEndpoints(db: Db, userId: string): PushEndpoint[] {
+  const rows = db
+    .prepare('SELECT * FROM push_endpoints WHERE user_id = ? ORDER BY created_at ASC')
+    .all(userId) as PushEndpointRow[]
+  return rows.map(mapPushEndpoint)
+}
+
+export function findPushEndpoint(db: Db, userId: string, instance: string): PushEndpoint | null {
+  const row = db
+    .prepare('SELECT * FROM push_endpoints WHERE user_id = ? AND instance = ?')
+    .get(userId, instance) as PushEndpointRow | undefined
+  return row ? mapPushEndpoint(row) : null
+}
+
+export function upsertPushEndpoint(
+  db: Db,
+  input: {
+    id: string
+    userId: string
+    endpoint: string
+    instance: string
+    deviceName?: string | null
+    now: number
+  },
+): PushEndpoint {
+  const existing = findPushEndpoint(db, input.userId, input.instance)
+  if (existing) {
+    db.prepare(
+      `UPDATE push_endpoints SET endpoint = ?, device_name = ?, updated_at = ? WHERE id = ?`,
+    ).run(input.endpoint, input.deviceName ?? existing.deviceName, input.now, existing.id)
+    return findPushEndpoint(db, input.userId, input.instance) as PushEndpoint
+  }
+  db.prepare(
+    `INSERT INTO push_endpoints (id, user_id, endpoint, instance, device_name, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    input.id,
+    input.userId,
+    input.endpoint,
+    input.instance,
+    input.deviceName ?? null,
+    input.now,
+    input.now,
+  )
+  return findPushEndpoint(db, input.userId, input.instance) as PushEndpoint
+}
+
+export function deletePushEndpoint(db: Db, userId: string, instance: string): boolean {
+  const result = db
+    .prepare('DELETE FROM push_endpoints WHERE user_id = ? AND instance = ?')
+    .run(userId, instance)
+  return result.changes > 0
+}
+
+export function getNotificationPrefs(db: Db, userId: string): NotificationPrefs {
+  const row = db
+    .prepare('SELECT * FROM notification_prefs WHERE user_id = ?')
+    .get(userId) as
+    | { user_id: string; enabled: number; quiet_start: string; quiet_end: string; updated_at: number }
+    | undefined
+  if (!row) {
+    return {
+      userId,
+      enabled: true,
+      quietStart: '22:00',
+      quietEnd: '07:00',
+      updatedAt: 0,
+    }
+  }
+  return {
+    userId: row.user_id,
+    enabled: row.enabled === 1,
+    quietStart: row.quiet_start,
+    quietEnd: row.quiet_end,
+    updatedAt: row.updated_at,
+  }
+}
+
+export function upsertNotificationPrefs(
+  db: Db,
+  input: { userId: string; enabled: boolean; quietStart: string; quietEnd: string; now: number },
+): NotificationPrefs {
+  db.prepare(
+    `INSERT INTO notification_prefs (user_id, enabled, quiet_start, quiet_end, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET
+       enabled = excluded.enabled,
+       quiet_start = excluded.quiet_start,
+       quiet_end = excluded.quiet_end,
+       updated_at = excluded.updated_at`,
+  ).run(input.userId, input.enabled ? 1 : 0, input.quietStart, input.quietEnd, input.now)
+  return getNotificationPrefs(db, input.userId)
+}
+
+/** Claim a delivery slot so a message can never push twice to one endpoint. */
+export function claimPushDelivery(
+  db: Db,
+  input: { id: string; userId: string; endpointId: string; messageId: string; sentAt: number },
+): boolean {
+  const result = db
+    .prepare(
+      `INSERT OR IGNORE INTO push_deliveries (id, user_id, endpoint_id, message_id, sent_at, ok)
+       VALUES (?, ?, ?, ?, ?, 1)`,
+    )
+    .run(input.id, input.userId, input.endpointId, input.messageId, input.sentAt)
+  return result.changes > 0
+}
+
+export function markPushDelivery(db: Db, id: string, ok: boolean): void {
+  db.prepare('UPDATE push_deliveries SET ok = ? WHERE id = ?').run(ok ? 1 : 0, id)
+}
+
+export function listPushEndpointsForUser(db: Db, userId: string): PushEndpoint[] {
+  return listPushEndpoints(db, userId)
+}
+
 export function listAttachmentsForMessage(db: Db, messageId: string): Attachment[] {
   const rows = db
     .prepare('SELECT * FROM attachments WHERE message_id = ? ORDER BY rowid ASC')
