@@ -208,6 +208,13 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
 | **M4 notifications** | UnifiedPush (ntfy gateway) new-mail push, Android connector + channel + tap-to-open, unread badges, quiet hours | **DONE** |
 | **M5 polish** | PWA/offline, contacts autocomplete from history, signatures/settings, multiple accounts, keyboard shortcuts (j/k/c/r/e), dark/light + mobile responsive pass | **DONE** |
 | **M6 hardening / extras** | self-host docs + public release, optional Zoho REST API transport, app passwords/API tokens, templates/snooze, import/export | **DONE** (Zoho REST transport remains optional/unimplemented; IMAP/SMTP is the transport) |
+| **M7 mail completeness** | outgoing attachments (upload + SMTP MIME + drafts), folder/search pagination ("Load more"), template editing in web + Android, Android JSON import | **NEXT** |
+| **M8 production hardening** | encrypted offsite backup of `mailx.db` (+ cached files) + restore drill, Uptime Kuma + sync-staleness alerts, login/signup rate limiting + lockout, CSP/HSTS, token expiry/read-only scope, active-sessions list/revoke UI | PLANNED |
+| **M9 reliability & notifications** | snooze-return push, snooze "Return now" + custom date/time + retry cap/alerts, offline read cache (PWA + Android), attachment cache pruning + attachment text search | PLANNED |
+| **M10 power features** | custom folders/labels + filters/rules, rich-text/HTML compose + inline images, undo-send + scheduled send, passkeys/2FA, mbox/eml import | PLANNED |
+
+Parked intentionally (not in the ladder): Zoho REST transport (IMAP/SMTP proven),
+web push (would require vendor push services; UnifiedPush/ntfy is the path).
 
 ## 4. Invariants any MailX change must keep
 

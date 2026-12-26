@@ -198,4 +198,16 @@ export const SCHEMA_SQL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_snoozes_due ON snoozes(done_at, snooze_until)`,
   `CREATE INDEX IF NOT EXISTS idx_snoozes_user ON snoozes(user_id, done_at)`,
+  // M7: staged outgoing attachments (uploaded before send/draft, cleaned up
+  // after 24h; contents live under <dataDir>/uploads/<id>.bin).
+  `CREATE TABLE IF NOT EXISTS uploads (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    stored_path TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_uploads_user ON uploads(user_id, created_at)`,
 ]

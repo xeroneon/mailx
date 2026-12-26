@@ -1,9 +1,12 @@
 package dev.xeroneon.mailx.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -57,6 +61,12 @@ import dev.xeroneon.mailx.ui.theme.LocalMx
 @Composable
 fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
     val colors = LocalMx.current
+    val context = LocalContext.current
+    val attachmentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) controller.attachComposerAsync(context, uri)
+    }
     var to by remember(initial) { mutableStateOf(initial.to) }
     var cc by remember(initial) { mutableStateOf(initial.cc) }
     var subject by remember(initial) { mutableStateOf(initial.subject) }
@@ -90,12 +100,12 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
         )
     }
     BackHandler {
-        if (!controller.sending && !controller.savingDraft) {
+        if (!controller.sending && !controller.savingDraft && !controller.composerUploading) {
             controller.dismissComposerAsync(initial, currentDraft())
         }
     }
 
-    val busy = controller.sending || controller.savingDraft
+    val busy = controller.sending || controller.savingDraft || controller.composerUploading
     val cardShape = RoundedCornerShape(22.dp)
     Box(
         modifier = Modifier
@@ -217,6 +227,68 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                 )
             }
 
+            if (controller.composerAttachments.isNotEmpty() || !busy) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    controller.composerAttachments.forEach { attachment ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "📎 ${attachment.filename}",
+                                color = colors.text,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                            )
+                            Text(
+                                if (attachment.sizeBytes >= 1024 * 1024) {
+                                    "${attachment.sizeBytes / (1024 * 1024)} MB"
+                                } else {
+                                    "${(attachment.sizeBytes / 1024).coerceAtLeast(1)} KB"
+                                },
+                                color = colors.textSubtle,
+                                fontSize = 10.5.sp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Remove",
+                                color = colors.danger,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable(enabled = !busy) {
+                                    controller.removeComposerAttachment(attachment.id)
+                                },
+                            )
+                        }
+                    }
+                    if (controller.composerAttachments.size < 5) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.border, RoundedCornerShape(50))
+                                .clickable(enabled = !busy) { attachmentPicker.launch(arrayOf("*/*")) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                if (controller.composerUploading) "Uploading…" else "📎 Attach file",
+                                color = colors.textMuted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)

@@ -25,6 +25,12 @@ function formatAddress(address: MailAddress): string {
   return `"${escaped}" <${address.email}>`
 }
 
+export type RawAttachmentInput = {
+  filename: string
+  contentType?: string
+  content: Buffer
+}
+
 export type RawMessageInput = {
   fromEmail: string
   fromName?: string
@@ -33,6 +39,7 @@ export type RawMessageInput = {
   bcc: MailAddress[]
   subject: string
   text: string
+  attachments?: RawAttachmentInput[]
   inReplyTo?: string | null
   references?: string[]
   messageId: string
@@ -53,6 +60,13 @@ export async function buildRawMessage(input: RawMessageInput): Promise<Buffer> {
     bcc: input.bcc.map(formatAddress),
     subject: input.subject,
     text: input.text,
+    attachments: input.attachments?.length
+      ? input.attachments.map((attachment) => ({
+          filename: attachment.filename,
+          contentType: attachment.contentType || 'application/octet-stream',
+          content: attachment.content,
+        }))
+      : undefined,
     messageId: input.messageId,
     inReplyTo: input.inReplyTo || undefined,
     references: references.length > 0 ? references : undefined,

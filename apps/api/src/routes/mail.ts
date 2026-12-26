@@ -19,9 +19,11 @@ import {
 } from '@mailx/core'
 import {
   countMessages,
+  countSearchMessagesForUser,
   createAccount,
   deleteDraftsByMessageId,
   deleteMessageLocal,
+  deleteUpload,
   findAccountByEmailForUser,
   findAccountForUser,
   getAccount,
@@ -29,11 +31,14 @@ import {
   getFolderById,
   getFolderForUser,
   getMessageForUser,
+  getUploadForUser,
   listAccountsForUser,
   listAttachmentsForMessage,
   listFolders,
   listMessages,
   listMessagesForAccount,
+  messageCursorOf,
+  parseMessageCursor,
   replaceAttachments,
   searchMessagesForUser,
   updateAccountCredentials,
@@ -44,8 +49,9 @@ import {
   type Folder,
   type MailAccount,
   type Message,
+  type MessageSearchFilters,
 } from '@mailx/db'
-import { createReadStream, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { fail, requireAuth, type AuthDeps } from '../auth.ts'
@@ -90,6 +96,52 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
   const authUser = (req: FastifyRequest, reply: FastifyReply) => {
     const auth = requireAuth(req, reply, deps.authDeps)
     return auth ? auth.user : null
+  }
+
+  const MAX_OUTGOING_TOTAL_BYTES = 20 * 1024 * 1024
+
+  /** Resolve user-owned staged uploads into raw MIME attachment inputs. */
+  function resolveOutgoingAttachments(
+    uploadIds: string[] | undefined,
+    userId: string,
+  ):
+    | { ok: true; attachments: import('../mail/send.ts').RawAttachmentInput[] }
+    | { ok: false; message: string } {
+    if (!uploadIds?.length) return { ok: true, attachments: [] }
+    const attachments: import('../mail/send.ts').RawAttachmentInput[] = []
+    let total = 0
+    for (const uploadId of uploadIds) {
+      const upload = getUploadForUser(db, uploadId, userId)
+      if (!upload || !existsSync(upload.storedPath)) {
+        return {
+          ok: false,
+          message: 'One of the attachments is missing or expired. Re-attach it and try again.',
+        }
+      }
+      total += upload.sizeBytes
+      if (total > MAX_OUTGOING_TOTAL_BYTES) {
+        return { ok: false, message: 'Attachments total more than 20 MB.' }
+      }
+      attachments.push({
+        filename: upload.filename,
+        contentType: upload.contentType,
+        content: readFileSync(upload.storedPath),
+      })
+    }
+    return { ok: true, attachments }
+  }
+
+  function discardUploads(uploadIds: string[] | undefined, userId: string): void {
+    for (const uploadId of uploadIds ?? []) {
+      const upload = getUploadForUser(db, uploadId, userId)
+      if (!upload) continue
+      try {
+        unlinkSync(upload.storedPath)
+      } catch {
+        // Already gone.
+      }
+      deleteUpload(db, upload.id, userId)
+    }
   }
 
   const normRfc = (value: string | null | undefined): string | null => {
@@ -269,16 +321,24 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     const { folderId } = req.params as IdParam
     const folder = folderId ? getFolderForUser(db, folderId, user.id) : undefined
     if (!folder) return fail(reply, 404, ERROR_CODES.notFound, 'Folder not found.')
-    const query = req.query as { limit?: string; before?: string } | undefined
+    const query = req.query as { limit?: string; before?: string; cursor?: string } | undefined
     const limitRaw = Number.parseInt(query?.limit ?? '', 10)
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 50
     const beforeRaw = Number.parseInt(query?.before ?? '', 10)
     const beforeDateMs = Number.isFinite(beforeRaw) && beforeRaw > 0 ? beforeRaw : undefined
-    const items = listMessages(db, { folderId: folder.id, limit, beforeDateMs })
+    const beforeCursor = parseMessageCursor(query?.cursor)
+    const items = listMessages(db, {
+      folderId: folder.id,
+      limit,
+      beforeDateMs: beforeCursor ? undefined : beforeDateMs,
+      beforeCursor,
+    })
     const total = folder.totalCount > 0 ? folder.totalCount : countMessages(db, folder.id)
+    const last = items[items.length - 1]
+    const nextCursor = items.length === limit && last ? messageCursorOf(last) : null
     return reply.send({
       ok: true,
-      data: { items: items.map(serializeMessageSummary), total },
+      data: { items: items.map(serializeMessageSummary), total, nextCursor },
     })
   })
 
@@ -647,6 +707,13 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         ...(body.inReplyTo ? [body.inReplyTo] : []),
       ]),
     ]
+    const attachmentsResult = resolveOutgoingAttachments(
+      body.attachments?.map((attachment) => attachment.uploadId),
+      user.id,
+    )
+    if (!attachmentsResult.ok) {
+      return fail(reply, 400, ERROR_CODES.validation, attachmentsResult.message)
+    }
     const raw = await buildRawMessage({
       fromEmail: account.email,
       fromName: account.displayName || undefined,
@@ -655,6 +722,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       bcc,
       subject: body.subject?.trim() ?? '',
       text: body.text,
+      attachments: attachmentsResult.attachments,
       messageId,
       inReplyTo: body.inReplyTo || undefined,
       references,
@@ -676,6 +744,10 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         'Zoho Mail rejected the message. Check the recipients and try again.',
       )
     }
+    discardUploads(
+      body.attachments?.map((attachment) => attachment.uploadId),
+      user.id,
+    )
 
     let savedToSent = false
     if (body.draftMessageId) {
@@ -737,7 +809,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
   app.get(`${API_PREFIX}/search`, async (req, reply) => {
     const user = authUser(req, reply)
     if (!user) return
-    const query = req.query as { q?: string; limit?: string } | undefined
+    const query = req.query as { q?: string; limit?: string; cursor?: string } | undefined
     const raw = typeof query?.q === 'string' ? query.q.trim() : ''
     if (!raw) {
       return fail(reply, 400, ERROR_CODES.validation, 'Enter a search query (text or an operator like is:unread).')
@@ -798,7 +870,8 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     }
     const limitRaw = typeof query?.limit === 'string' ? Number.parseInt(query.limit, 10) : 50
     const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 50
-    const items = searchMessagesForUser(db, user.id, {
+    const beforeCursor = parseMessageCursor(query?.cursor)
+    const filters: MessageSearchFilters = {
       text: textParts.length ? textParts.join(' ') : undefined,
       from,
       subject,
@@ -806,8 +879,14 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       unread: unread === true ? true : undefined,
       hasAttachment: hasAttachment === true ? true : undefined,
       limit,
-    }).map(serializeMessageSummary)
-    return reply.send({ ok: true, data: { items, total: items.length } })
+      beforeCursor,
+    }
+    const rows = searchMessagesForUser(db, user.id, filters)
+    const items = rows.map(serializeMessageSummary)
+    const total = countSearchMessagesForUser(db, user.id, { ...filters, beforeCursor: undefined })
+    const last = rows[rows.length - 1]
+    const nextCursor = rows.length === limit && last ? messageCursorOf(last) : null
+    return reply.send({ ok: true, data: { items, total, nextCursor } })
   })
 
   // ── Drafts (M2) ────────────────────────────────────────────────────────────
@@ -827,6 +906,37 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     const ts = now()
     const existingId = body.messageId?.trim() || null
     const rfcId = existingId ?? messageIdFor(ts, account.email)
+    let rawAttachments: import('../mail/send.ts').RawAttachmentInput[] = []
+    if (body.attachments) {
+      const attachmentsResult = resolveOutgoingAttachments(
+        body.attachments.map((attachment) => attachment.uploadId),
+        user.id,
+      )
+      if (!attachmentsResult.ok) {
+        return fail(reply, 400, ERROR_CODES.validation, attachmentsResult.message)
+      }
+      rawAttachments = attachmentsResult.attachments
+    } else if (existingId) {
+      // Preserve attachments cached on the existing local Drafts row when the
+      // client updates text/subject without sending an attachment list.
+      const draftFolder = listFolders(db, account.id).find((folder) => folder.role === 'drafts')
+      const localDraft = draftFolder
+        ? listMessages(db, { folderId: draftFolder.id, limit: 200 }).find(
+            (message) => normRfc(message.messageId) === normRfc(existingId),
+          )
+        : undefined
+      if (localDraft) {
+        for (const att of listAttachmentsForMessage(db, localDraft.id)) {
+          if (att.storedPath && existsSync(att.storedPath)) {
+            rawAttachments.push({
+              filename: att.filename,
+              contentType: att.contentType,
+              content: readFileSync(att.storedPath),
+            })
+          }
+        }
+      }
+    }
     const raw = await buildRawMessage({
       fromEmail: account.email,
       fromName: account.displayName || undefined,
@@ -835,6 +945,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       bcc,
       subject: body.subject?.trim() ?? '',
       text: body.text,
+      attachments: rawAttachments,
       messageId: rfcId,
       dateMs: ts,
     })

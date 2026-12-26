@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,7 +21,11 @@ import dev.xeroneon.mailx.data.ContactDto
 import dev.xeroneon.mailx.data.CreateTemplateRequest
 import dev.xeroneon.mailx.data.ExportDataDto
 import dev.xeroneon.mailx.data.FolderDto
+import dev.xeroneon.mailx.data.ImportDataRequest
 import dev.xeroneon.mailx.data.TemplateDto
+import dev.xeroneon.mailx.data.UploadRef
+import dev.xeroneon.mailx.data.UploadedAttachmentDto
+import dev.xeroneon.mailx.data.UpdateTemplateRequest
 import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
 import dev.xeroneon.mailx.data.MessageSummaryDto
@@ -40,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
 enum class Boot { Checking, SignedOut, SignedIn }
@@ -99,6 +105,10 @@ class MailXController(private val app: MailXApplication) {
         private set
     var messagesTotal by mutableStateOf(0)
         private set
+    var messagesNextCursor by mutableStateOf<String?>(null)
+        private set
+    var loadingMore by mutableStateOf(false)
+        private set
     var selectedMessage by mutableStateOf<MessageDetailDto?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -113,6 +123,10 @@ class MailXController(private val app: MailXApplication) {
         private set
     var composer by mutableStateOf<ComposeDraft?>(null)
         private set
+    var composerAttachments by mutableStateOf<List<UploadedAttachmentDto>>(emptyList())
+        private set
+    var composerUploading by mutableStateOf(false)
+        private set
     var sending by mutableStateOf(false)
         private set
     var savingDraft by mutableStateOf(false)
@@ -122,6 +136,8 @@ class MailXController(private val app: MailXApplication) {
     var searchTerm by mutableStateOf("")
         private set
     var searchResults by mutableStateOf<List<MessageSummaryDto>>(emptyList())
+        private set
+    var searchNextCursor by mutableStateOf<String?>(null)
         private set
     var searching by mutableStateOf(false)
         private set
@@ -206,12 +222,15 @@ class MailXController(private val app: MailXApplication) {
         }
         searchTerm = trimmed
         searching = true
+        searchResults = emptyList()
+        searchNextCursor = null
         error = null
         scope.launch {
             when (val res = app.api.search(o, t, trimmed)) {
                 is ApiResult.Ok -> {
                     if (searchTerm == trimmed) {
                         searchResults = res.value.items
+                        searchNextCursor = res.value.nextCursor
                         searching = false
                     }
                 }
@@ -226,7 +245,108 @@ class MailXController(private val app: MailXApplication) {
     fun clearSearch() {
         searchTerm = ""
         searchResults = emptyList()
+        searchNextCursor = null
         searching = false
+    }
+
+    fun loadMoreAsync() {
+        if (loadingMore) return
+        val o = origin
+        val t = token() ?: return
+        val searchingNow = searchTerm.isNotBlank()
+        val cursor = if (searchingNow) searchNextCursor else messagesNextCursor
+        if (cursor.isNullOrBlank()) return
+        if (!searchingNow && selectedFolderId == null) return
+        loadingMore = true
+        error = null
+        scope.launch {
+            if (searchingNow) {
+                val term = searchTerm
+                when (val res = app.api.search(o, t, term, 50, cursor)) {
+                    is ApiResult.Ok -> {
+                        if (searchTerm == term) {
+                            val seen = searchResults.map { it.id }.toSet()
+                            searchResults = searchResults + res.value.items.filterNot { it.id in seen }
+                            searchNextCursor = res.value.nextCursor
+                        }
+                    }
+                    is ApiResult.Err -> error = res.message
+                }
+            } else {
+                val folderId = selectedFolderId
+                if (folderId != null) {
+                    when (val res = app.api.messages(o, t, folderId, 50, cursor)) {
+                        is ApiResult.Ok -> {
+                            if (selectedFolderId == folderId) {
+                                val seen = messages.map { it.id }.toSet()
+                                messages = messages + res.value.items.filterNot { it.id in seen }
+                                messagesNextCursor = res.value.nextCursor
+                            }
+                        }
+                        is ApiResult.Err -> error = res.message
+                    }
+                }
+            }
+            loadingMore = false
+        }
+    }
+
+    fun attachComposerAsync(context: Context, uri: Uri) {
+        if (composerUploading || composer == null) return
+        if (composerAttachments.size >= 5) {
+            error = "You can attach up to 5 files."
+            return
+        }
+        val o = origin
+        val t = token() ?: return
+        composerUploading = true
+        error = null
+        scope.launch {
+            try {
+                val resolver = context.contentResolver
+                var displayName = "attachment"
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0) {
+                            val value = cursor.getString(index)
+                            if (!value.isNullOrBlank()) displayName = value
+                        }
+                    }
+                }
+                val contentType = resolver.getType(uri)?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+                val bytes = withContext(Dispatchers.IO) {
+                    resolver.openInputStream(uri)?.use { it.readBytes() }
+                }
+                if (bytes == null) {
+                    error = "Could not read that file."
+                    composerUploading = false
+                    return@launch
+                }
+                if (bytes.size > 10 * 1024 * 1024) {
+                    error = "Attachments are limited to 10 MB each."
+                    composerUploading = false
+                    return@launch
+                }
+                val currentTotal = composerAttachments.sumOf { it.sizeBytes }
+                if (currentTotal + bytes.size > 20 * 1024 * 1024) {
+                    error = "Attachments total more than 20 MB."
+                    composerUploading = false
+                    return@launch
+                }
+                when (val res = app.api.uploadAttachment(o, t, displayName, contentType, bytes)) {
+                    is ApiResult.Ok -> composerAttachments = composerAttachments + res.value.upload
+                    is ApiResult.Err -> error = res.message
+                }
+            } catch (_: Exception) {
+                error = "Could not read that file."
+            }
+            composerUploading = false
+        }
+    }
+
+    fun removeComposerAttachment(id: String) {
+        composerAttachments = composerAttachments.filterNot { it.id == id }
     }
 
     private fun syncSummaryFlags(updated: MessageDetailDto) {
@@ -469,7 +589,7 @@ class MailXController(private val app: MailXApplication) {
         }
     }
 
-    fun createTemplateAsync(name: String, subject: String, body: String) {
+    fun createTemplateAsync(name: String, subject: String, body: String, editId: String? = null) {
         if (m6Loading) return
         val trimmed = name.trim()
         if (trimmed.isEmpty()) {
@@ -482,8 +602,19 @@ class MailXController(private val app: MailXApplication) {
         settingsNotice = null
         error = null
         scope.launch {
-            when (
-                val res = app.api.createTemplate(
+            val res = if (editId != null) {
+                app.api.updateTemplate(
+                    o,
+                    t,
+                    editId,
+                    UpdateTemplateRequest(
+                        name = trimmed,
+                        subject = subject,
+                        body = body,
+                    ),
+                )
+            } else {
+                app.api.createTemplate(
                     o,
                     t,
                     CreateTemplateRequest(
@@ -492,9 +623,10 @@ class MailXController(private val app: MailXApplication) {
                         body = body.ifBlank { null },
                     ),
                 )
-            ) {
+            }
+            when (res) {
                 is ApiResult.Ok -> {
-                    settingsNotice = "Template saved."
+                    settingsNotice = if (editId != null) "Template updated." else "Template saved."
                     loadTemplatesAsync()
                 }
                 is ApiResult.Err -> error = res.message
@@ -567,6 +699,32 @@ class MailXController(private val app: MailXApplication) {
                     }
                     context.startActivity(Intent.createChooser(share, "Share MailX export"))
                     settingsNotice = "Export ready to share."
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    fun importDataJsonAsync(jsonText: String) {
+        val o = origin
+        val t = token() ?: return
+        settingsNotice = null
+        error = null
+        val request = try {
+            ApiJson.decodeFromString(ImportDataRequest.serializer(), jsonText)
+        } catch (_: Exception) {
+            error = "Could not import data — check the JSON file."
+            return
+        }
+        scope.launch {
+            when (val res = app.api.importData(o, t, request)) {
+                is ApiResult.Ok -> {
+                    val value = res.value
+                    val suffix = if (value.settingsUpdated) " and updated settings" else ""
+                    settingsNotice =
+                        "Imported ${value.templatesImported} template${if (value.templatesImported == 1) "" else "s"}$suffix."
+                    loadUserSettingsAsync()
+                    loadTemplatesAsync()
                 }
                 is ApiResult.Err -> error = res.message
             }
@@ -804,12 +962,17 @@ class MailXController(private val app: MailXApplication) {
 
     fun openCompose() {
         error = null
+        composerAttachments = emptyList()
+        composerUploading = false
         val sig = signature
         composer = ComposeDraft(text = if (sig.isNotEmpty()) "\n\n$sig" else "")
     }
 
     fun closeComposer() {
-        if (!sending) composer = null
+        if (!sending) {
+            composer = null
+            composerAttachments = emptyList()
+        }
     }
 
     fun openReply(mode: String) {
@@ -845,6 +1008,8 @@ class MailXController(private val app: MailXApplication) {
             if (detail.subject.trim().startsWith("re:", ignoreCase = true)) detail.subject else "Re: ${detail.subject}"
         }
         val sig = signature
+        composerAttachments = emptyList()
+        composerUploading = false
         composer = ComposeDraft(
             title = if (mode == "forward") "Forward" else if (mode == "replyAll") "Reply all" else "Reply",
             to = if (mode == "forward") "" else fromLabel,
@@ -861,6 +1026,8 @@ class MailXController(private val app: MailXApplication) {
         error = null
         fun label(address: AddressDto): String =
             if (address.name.isNotBlank()) "${address.name} <${address.email}>" else address.email
+        composerAttachments = emptyList()
+        composerUploading = false
         composer = ComposeDraft(
             title = "Edit draft",
             to = detail.to.joinToString(", ") { label(it) },
@@ -878,10 +1045,11 @@ class MailXController(private val app: MailXApplication) {
      * On save failure the composer stays open with the error so nothing is lost.
      */
     fun dismissComposerAsync(original: ComposeDraft, current: ComposeDraft) {
-        if (sending || savingDraft) return
+        if (sending || savingDraft || composerUploading) return
         val sig = signature
         if (
             original.draftMessageId == null &&
+            composerAttachments.isEmpty() &&
             current.to.isBlank() &&
             current.cc.isBlank() &&
             current.subject.isBlank() &&
@@ -889,9 +1057,10 @@ class MailXController(private val app: MailXApplication) {
         ) {
             error = null
             composer = null
+            composerAttachments = emptyList()
             return
         }
-        val shouldSave = MailRules.shouldSaveDraftOnClose(
+        val shouldSave = composerAttachments.isNotEmpty() || MailRules.shouldSaveDraftOnClose(
             existingDraft = original.draftMessageId != null,
             originalTo = original.to,
             originalCc = original.cc,
@@ -905,6 +1074,7 @@ class MailXController(private val app: MailXApplication) {
         if (!shouldSave) {
             error = null
             composer = null
+            composerAttachments = emptyList()
             return
         }
         val o = origin
@@ -924,11 +1094,13 @@ class MailXController(private val app: MailXApplication) {
                 cc = current.cc.trim().ifBlank { null },
                 subject = current.subject,
                 text = current.text,
+                attachments = composerAttachments.map { UploadRef(it.id) }.ifEmpty { null },
             )
             when (val res = app.api.saveDraft(o, t, request)) {
                 is ApiResult.Ok -> {
                     savingDraft = false
                     composer = null
+                    composerAttachments = emptyList()
                     sentNotice = "Draft saved to Zoho Drafts."
                     delay(1800)
                     loadFolders()
@@ -944,7 +1116,7 @@ class MailXController(private val app: MailXApplication) {
     }
 
     fun sendAsync(draft: ComposeDraft) {
-        if (sending) return
+        if (sending || composerUploading) return
         val o = origin
         val t = token()
         val acc = account
@@ -965,6 +1137,7 @@ class MailXController(private val app: MailXApplication) {
                 cc = draft.cc.trim().ifBlank { null },
                 subject = draft.subject,
                 text = draft.text,
+                attachments = composerAttachments.map { UploadRef(it.id) }.ifEmpty { null },
                 inReplyTo = draft.inReplyTo,
                 draftMessageId = draft.draftMessageId,
             )
@@ -972,6 +1145,7 @@ class MailXController(private val app: MailXApplication) {
                 is ApiResult.Ok -> {
                     sending = false
                     composer = null
+                    composerAttachments = emptyList()
                     sentNotice = "Message sent through Zoho Mail."
                     delay(1800)
                     loadFolders()
@@ -1119,6 +1293,7 @@ class MailXController(private val app: MailXApplication) {
                 selectedFolderId = null
                 messages = emptyList()
                 messagesTotal = 0
+                messagesNextCursor = null
                 selectedMessage = null
                 thread = emptyList()
                 clearSearch()
@@ -1159,6 +1334,7 @@ class MailXController(private val app: MailXApplication) {
             is ApiResult.Ok -> {
                 messages = res.value.items
                 messagesTotal = res.value.total
+                messagesNextCursor = res.value.nextCursor
             }
             is ApiResult.Err -> error = res.message
         }
@@ -1171,6 +1347,7 @@ class MailXController(private val app: MailXApplication) {
         thread = emptyList()
         messages = emptyList()
         messagesTotal = 0
+        messagesNextCursor = null
         clearSearch()
         clearSelection()
         error = null

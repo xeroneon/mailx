@@ -43,6 +43,7 @@ import { registerSettingsRoutes } from './routes/settings.ts'
 import { registerSnoozeRoutes } from './routes/snooze.ts'
 import { registerTemplateRoutes } from './routes/templates.ts'
 import { registerTokenRoutes } from './routes/tokens.ts'
+import { registerUploadRoutes } from './routes/uploads.ts'
 
 export type AppOptions = {
   config: ApiConfig
@@ -84,6 +85,13 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   })
 
   const deps: AuthDeps = { db, config, now }
+
+  // M7: raw binary body for outgoing attachment uploads.
+  app.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer', bodyLimit: 10 * 1024 * 1024 + 1024 },
+    (_req, body, done) => done(null, body),
+  )
 
   // Security headers on every response (M6 hardening; CSP is left to the
   // SSR/proxy layer because TanStack injects inline hydration scripts).
@@ -267,6 +275,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   // ── M6: API tokens, templates, snoozing ────────────────────────────────────
   registerTokenRoutes(app, { db, now, authDeps: deps })
   registerTemplateRoutes(app, { db, now, authDeps: deps })
+  registerUploadRoutes(app, { db, now, authDeps: deps, dataDir: config.dataDir })
   registerSnoozeRoutes(app, { db, now, gateway, engine: opts.engine, authDeps: deps })
 
   app.setNotFoundHandler((_req, reply) =>

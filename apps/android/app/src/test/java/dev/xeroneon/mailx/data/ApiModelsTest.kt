@@ -90,4 +90,43 @@ class ApiModelsTest {
         assertTrue(encoded, encoded.contains("\"name\":\"Weekly\""))
         assertTrue(encoded, !encoded.contains("subject"))
     }
+
+    @Test
+    fun m7PaginationAttachmentsAndImportModels() {
+        val page = ApiJson.decodeFromString(
+            MessagesData.serializer(),
+            """{"items":[],"total":182,"nextCursor":"1767000000000:42"}""",
+        )
+        assertEquals("1767000000000:42", page.nextCursor)
+
+        val upload = ApiJson.decodeFromString(
+            UploadData.serializer(),
+            """{"upload":{"id":"upl_1","filename":"report.pdf","contentType":"application/pdf","sizeBytes":1234,"createdAt":"2026-12-27T18:00:00.000Z"}}""",
+        )
+        assertEquals("report.pdf", upload.upload.filename)
+
+        val send = ApiJson.encodeToString(
+            SendMessageRequest.serializer(),
+            SendMessageRequest(
+                accountId = "acc_1",
+                to = "a@example.com",
+                text = "Hello",
+                attachments = listOf(UploadRef("upl_1")),
+            ),
+        )
+        assertTrue(send, send.contains("\"attachments\":[{\"uploadId\":\"upl_1\"}]"))
+
+        val patch = ApiJson.encodeToString(
+            UpdateTemplateRequest.serializer(),
+            UpdateTemplateRequest(name = "Updated", subject = "", body = "Body"),
+        )
+        assertTrue(patch, patch.contains("\"subject\":\"\""))
+        assertTrue(patch, !patch.contains("null"))
+
+        val importResult = ApiJson.decodeFromString(
+            ImportDataResult.serializer(),
+            """{"settingsUpdated":true,"templatesImported":2}""",
+        )
+        assertEquals(2, importResult.templatesImported)
+    }
 }

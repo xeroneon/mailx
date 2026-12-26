@@ -3,6 +3,8 @@ package dev.xeroneon.mailx.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,7 +75,22 @@ fun SettingsScreen(controller: MailXController) {
     var templateName by remember { mutableStateOf("") }
     var templateSubject by remember { mutableStateOf("") }
     var templateBody by remember { mutableStateOf("") }
+    var editingTemplateId by remember { mutableStateOf<String?>(null) }
     var tokenName by remember { mutableStateOf("") }
+    val importPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            if (text.isNullOrBlank()) {
+                controller.postSettingsNotice("Could not read that JSON file.")
+            } else {
+                controller.importDataJsonAsync(text)
+            }
+        }
+    }
     LaunchedEffect(controller.userSettings) {
         controller.userSettings?.let {
             signature = it.signature
@@ -285,9 +302,28 @@ fun SettingsScreen(controller: MailXController) {
                                 }
                             }
                             SettingsPill(
+                                label = "Edit",
+                                enabled = !controller.m6Loading,
+                                onClick = {
+                                    editingTemplateId = template.id
+                                    templateName = template.name
+                                    templateSubject = template.subject
+                                    templateBody = template.body
+                                },
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            SettingsPill(
                                 label = "Delete",
                                 enabled = !controller.m6Loading,
-                                onClick = { controller.deleteTemplateAsync(template.id) },
+                                onClick = {
+                                    if (editingTemplateId == template.id) {
+                                        editingTemplateId = null
+                                        templateName = ""
+                                        templateSubject = ""
+                                        templateBody = ""
+                                    }
+                                    controller.deleteTemplateAsync(template.id)
+                                },
                             )
                         }
                     }
@@ -313,17 +349,37 @@ fun SettingsScreen(controller: MailXController) {
                     singleLine = false,
                 )
                 Spacer(Modifier.height(6.dp))
-                SettingsPill(
-                    label = "Save template",
-                    primary = templateName.isNotBlank(),
-                    enabled = !controller.m6Loading && templateName.isNotBlank(),
-                    onClick = {
-                        controller.createTemplateAsync(templateName, templateSubject, templateBody)
-                        templateName = ""
-                        templateSubject = ""
-                        templateBody = ""
-                    },
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPill(
+                        label = if (editingTemplateId != null) "Update template" else "Save template",
+                        primary = templateName.isNotBlank(),
+                        enabled = !controller.m6Loading && templateName.isNotBlank(),
+                        onClick = {
+                            controller.createTemplateAsync(
+                                templateName,
+                                templateSubject,
+                                templateBody,
+                                editingTemplateId,
+                            )
+                            templateName = ""
+                            templateSubject = ""
+                            templateBody = ""
+                            editingTemplateId = null
+                        },
+                    )
+                    if (editingTemplateId != null) {
+                        SettingsPill(
+                            label = "Cancel edit",
+                            enabled = !controller.m6Loading,
+                            onClick = {
+                                editingTemplateId = null
+                                templateName = ""
+                                templateSubject = ""
+                                templateBody = ""
+                            },
+                        )
+                    }
+                }
             }
 
             SettingsCard(title = "API tokens") {
@@ -415,16 +471,23 @@ fun SettingsScreen(controller: MailXController) {
 
             SettingsCard(title = "Data") {
                 Text(
-                    "Export includes settings and templates only — never mailbox passwords, sessions or API tokens.",
+                    "Export/import includes settings and templates only — never mailbox passwords, sessions or API tokens.",
                     color = colors.textSubtle,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                 )
-                SettingsPill(
-                    label = "Export data (share JSON)",
-                    enabled = true,
-                    onClick = { controller.exportDataAsync(context) },
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsPill(
+                        label = "Export data (share JSON)",
+                        enabled = true,
+                        onClick = { controller.exportDataAsync(context) },
+                    )
+                    SettingsPill(
+                        label = "Import JSON",
+                        enabled = true,
+                        onClick = { importPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    )
+                }
             }
 
             SettingsCard(title = "Notifications") {

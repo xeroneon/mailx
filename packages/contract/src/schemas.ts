@@ -198,6 +198,8 @@ export const messagesResponseSchema = okEnvelope(
   z.object({
     items: z.array(messageSummarySchema),
     total: z.number().int().nonnegative(),
+    /** Opaque cursor for the next page; null when this is the last page. */
+    nextCursor: z.string().nullable().optional(),
   }),
 )
 export const messageResponseSchema = okEnvelope(z.object({ message: messageDetailSchema }))
@@ -211,6 +213,11 @@ const addressListInputSchema = z.union([
   z.array(z.string().min(3).max(400)).min(1).max(50),
 ])
 
+/** M7: uploaded attachment referenced by an outgoing send or draft. */
+export const uploadAttachmentInputSchema = z.object({
+  uploadId: z.string().min(1).max(80),
+})
+
 export const sendMessageRequestSchema = z.object({
   accountId: z.string().min(1).max(64),
   to: addressListInputSchema,
@@ -218,6 +225,7 @@ export const sendMessageRequestSchema = z.object({
   bcc: addressListInputSchema.optional(),
   subject: z.string().max(500).optional(),
   text: z.string().max(200_000),
+  attachments: z.array(uploadAttachmentInputSchema).max(5).optional(),
   inReplyTo: z.string().max(1000).optional(),
   references: z.array(z.string().max(1000)).max(50).optional(),
   /** Existing Zoho Drafts Message-ID to remove after a successful send. */
@@ -237,6 +245,7 @@ export const saveDraftRequestSchema = z.object({
   bcc: addressListInputSchema.optional(),
   subject: z.string().max(500).optional(),
   text: z.string().max(200_000),
+  attachments: z.array(uploadAttachmentInputSchema).max(5).optional(),
 })
 
 export const saveDraftResponseSchema = okEnvelope(
@@ -330,8 +339,28 @@ export const testPushResponseSchema = okEnvelope(
 )
 
 export const searchResponseSchema = okEnvelope(
-  z.object({ items: z.array(messageSummarySchema), total: z.number().int().nonnegative() }),
+  z.object({
+    items: z.array(messageSummarySchema),
+    total: z.number().int().nonnegative(),
+    nextCursor: z.string().nullable().optional(),
+  }),
 )
+
+/** M7: staged outgoing attachment upload metadata. */
+export const uploadedAttachmentSchema = z.object({
+  id: z.string(),
+  filename: z.string(),
+  contentType: z.string(),
+  sizeBytes: z.number().int().nonnegative(),
+  createdAt: isoTimestampSchema,
+})
+
+export const uploadResponseSchema = okEnvelope(
+  z.object({ upload: uploadedAttachmentSchema }),
+)
+
+export type UploadedAttachment = z.infer<typeof uploadedAttachmentSchema>
+export type UploadAttachmentInput = z.infer<typeof uploadAttachmentInputSchema>
 
 export const themePreferenceSchema = z.enum(['system', 'dark', 'light'])
 

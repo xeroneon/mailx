@@ -836,6 +836,89 @@ export function searchMessages(
   return rows
 }
 
+export type Upload = {
+  id: string
+  userId: string
+  filename: string
+  contentType: string
+  sizeBytes: number
+  storedPath: string
+  createdAt: number
+}
+
+type UploadRow = {
+  id: string
+  user_id: string
+  filename: string
+  content_type: string
+  size_bytes: number
+  stored_path: string
+  created_at: number
+}
+
+function toUpload(row: UploadRow): Upload {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    filename: row.filename,
+    contentType: row.content_type,
+    sizeBytes: row.size_bytes,
+    storedPath: row.stored_path,
+    createdAt: row.created_at,
+  }
+}
+
+export function createUpload(db: Db, upload: Upload): Upload {
+  db.prepare(
+    `INSERT INTO uploads (id, user_id, filename, content_type, size_bytes, stored_path, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    upload.id,
+    upload.userId,
+    upload.filename,
+    upload.contentType,
+    upload.sizeBytes,
+    upload.storedPath,
+    upload.createdAt,
+  )
+  return upload
+}
+
+export function getUploadForUser(db: Db, id: string, userId: string): Upload | undefined {
+  const row = db
+    .prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?')
+    .get(id, userId) as UploadRow | undefined
+  return row ? toUpload(row) : undefined
+}
+
+export function deleteUpload(db: Db, id: string, userId: string): boolean {
+  const result = db.prepare('DELETE FROM uploads WHERE id = ? AND user_id = ?').run(id, userId)
+  return result.changes > 0
+}
+
+export function listExpiredUploads(db: Db, olderThanMs: number, limit = 100): Upload[] {
+  const rows = db
+    .prepare('SELECT * FROM uploads WHERE created_at < ? ORDER BY created_at ASC LIMIT ?')
+    .all(olderThanMs, limit) as UploadRow[]
+  return rows.map(toUpload)
+}
+
+export type MessageCursor = { dateMs: number; uid: number }
+
+export function parseMessageCursor(raw: string | undefined | null): MessageCursor | undefined {
+  if (!raw) return undefined
+  const match = /^(\d{1,16}):(\d{1,12})$/.exec(raw.trim())
+  if (!match) return undefined
+  const dateMs = Number.parseInt(match[1]!, 10)
+  const uid = Number.parseInt(match[2]!, 10)
+  if (!Number.isSafeInteger(dateMs) || !Number.isSafeInteger(uid)) return undefined
+  return { dateMs, uid }
+}
+
+export function messageCursorOf(message: { dateMs: number; uid: number }): string {
+  return `${message.dateMs}:${message.uid}`
+}
+
 export type MessageSearchFilters = {
   text?: string
   from?: string
@@ -845,19 +928,10 @@ export type MessageSearchFilters = {
   unread?: boolean
   hasAttachment?: boolean
   limit?: number
+  beforeCursor?: MessageCursor
 }
 
-/**
- * FTS5 + operator search across a user's mailboxes (newest first).
- * Text hits use mail_fts; from/subject/folder/unread/attachment filter the joins.
- * Trash and Spam are excluded unless `folder` names one explicitly.
- */
-export function searchMessagesForUser(
-  db: Db,
-  userId: string,
-  filters: MessageSearchFilters,
-): Message[] {
-  const limit = Math.min(Math.max(filters.limit ?? 50, 1), 100)
+function searchQueryParts(userId: string, filters: MessageSearchFilters) {
   const joins = [
     'JOIN accounts a ON a.id = m.account_id',
     'JOIN folders fo ON fo.id = m.folder_id',
@@ -867,7 +941,7 @@ export function searchMessagesForUser(
   const text = filters.text?.trim()
   if (text) {
     const match = toFtsQuery(text)
-    if (!match) return []
+    if (!match) return null
     joins.push('JOIN mail_fts f ON f.message_id = m.id')
     where.push('mail_fts MATCH ?')
     params.push(match)
@@ -892,8 +966,37 @@ export function searchMessagesForUser(
   }
   if (filters.unread === true) where.push('m.seen = 0')
   if (filters.hasAttachment === true) where.push('m.has_attachments = 1')
-  if (where.length === 1 && !text && !from && !subject && !folder && filters.unread !== true && filters.hasAttachment !== true) {
-    return []
+  if (
+    where.length === 1 &&
+    !text &&
+    !from &&
+    !subject &&
+    !folder &&
+    filters.unread !== true &&
+    filters.hasAttachment !== true
+  ) {
+    return null
+  }
+  return { joins, where, params }
+}
+
+/**
+ * FTS5 + operator search across a user's mailboxes (newest first).
+ * Text hits use mail_fts; from/subject/folder/unread/attachment filter the joins.
+ * Trash and Spam are excluded unless `folder` names one explicitly.
+ */
+export function searchMessagesForUser(
+  db: Db,
+  userId: string,
+  filters: MessageSearchFilters,
+): Message[] {
+  const limit = Math.min(Math.max(filters.limit ?? 50, 1), 100)
+  const parts = searchQueryParts(userId, filters)
+  if (!parts) return []
+  const { joins, where, params } = parts
+  if (filters.beforeCursor) {
+    where.push('(m.date_ms < ? OR (m.date_ms = ? AND m.uid < ?))')
+    params.push(filters.beforeCursor.dateMs, filters.beforeCursor.dateMs, filters.beforeCursor.uid)
   }
   const rows = db
     .prepare(
@@ -906,11 +1009,38 @@ export function searchMessagesForUser(
   return rows.map(toMessage)
 }
 
+/** Total matches for the same filters, ignoring limit/cursor. */
+export function countSearchMessagesForUser(
+  db: Db,
+  userId: string,
+  filters: MessageSearchFilters,
+): number {
+  const parts = searchQueryParts(userId, filters)
+  if (!parts) return 0
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS total FROM messages m ${parts.joins.join(' ')}
+       WHERE ${parts.where.join(' AND ')}`,
+    )
+    .get(...parts.params) as { total: number } | undefined
+  return row?.total ?? 0
+}
+
 export function listMessages(
   db: Db,
-  opts: { folderId: string; limit?: number; beforeDateMs?: number },
+  opts: { folderId: string; limit?: number; beforeDateMs?: number; beforeCursor?: MessageCursor },
 ): Message[] {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200)
+  if (opts.beforeCursor) {
+    const rows = db
+      .prepare(
+        `SELECT * FROM messages
+         WHERE folder_id = ? AND (date_ms < ? OR (date_ms = ? AND uid < ?))
+         ORDER BY date_ms DESC, uid DESC LIMIT ?`,
+      )
+      .all(opts.folderId, opts.beforeCursor.dateMs, opts.beforeCursor.dateMs, opts.beforeCursor.uid, limit) as MessageRow[]
+    return rows.map(toMessage)
+  }
   const rows = opts.beforeDateMs
     ? (db
         .prepare(

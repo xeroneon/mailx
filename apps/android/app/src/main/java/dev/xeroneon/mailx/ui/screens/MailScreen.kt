@@ -683,6 +683,59 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
         }
         return
     }
+    if (items.isNotEmpty()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+        ) {
+            items(items, key = { it.id }) { message ->
+                MessageRow(
+                    message = message,
+                    folderLabel = if (searching) {
+                        controller.folders.firstOrNull { it.id == message.folderId }?.name
+                    } else {
+                        null
+                    },
+                    selectionMode = controller.selectedIds.isNotEmpty(),
+                    selected = message.id in controller.selectedIds,
+                    onClick = {
+                        if (controller.selectedIds.isNotEmpty()) {
+                            controller.toggleSelection(message.id)
+                        } else {
+                            controller.openMessageAsync(message.id)
+                        }
+                    },
+                    onLongClick = { controller.toggleSelection(message.id) },
+                )
+            }
+            val nextCursor = if (searching) controller.searchNextCursor else controller.messagesNextCursor
+            if (!nextCursor.isNullOrBlank()) {
+                item(key = "load-more") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.border, RoundedCornerShape(50))
+                                .clickable(enabled = !controller.loadingMore) { controller.loadMoreAsync() }
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                if (controller.loadingMore) "Loading more…" else "Load more messages",
+                                color = colors.text,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),

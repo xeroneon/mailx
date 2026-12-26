@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { MailAccount, MeData, MessageDetail } from '@mailx/contract'
+import type { MailAccount, MeData, MessageDetail, MessageSummary } from '@mailx/contract'
 import {
   ApiError,
   apiAccounts,
@@ -36,10 +36,13 @@ import {
   apiUpdateFlags,
   apiUpdatePushSettings,
   apiUpdateSettings,
+  apiUpdateTemplate,
+  apiUploadAttachment,
   type ApiTokenDto,
   type ContactSuggestion,
   type MailXSettings,
   type TemplateDto,
+  type UploadAttachmentDto,
   type BulkAction,
   attachmentUrl,
 } from '~/lib/api'
@@ -367,6 +370,12 @@ function MailWorkspace({
   const [templateName, setTemplateName] = useState('')
   const [templateSubject, setTemplateSubject] = useState('')
   const [templateBody, setTemplateBody] = useState('')
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null)
+  const [folderExtra, setFolderExtra] = useState<MessageSummary[]>([])
+  const [folderCursor, setFolderCursor] = useState<string | null | undefined>(undefined)
+  const [searchExtra, setSearchExtra] = useState<MessageSummary[]>([])
+  const [searchCursor, setSearchCursor] = useState<string | null | undefined>(undefined)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [cursorIndex, setCursorIndex] = useState(-1)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [online, setOnline] = useState(() =>
@@ -437,6 +446,16 @@ function MailWorkspace({
     queryFn: () => apiSearch(searchTerm, 50),
     enabled: searching,
   })
+
+  useEffect(() => {
+    setFolderExtra([])
+    setFolderCursor(undefined)
+  }, [folderId])
+
+  useEffect(() => {
+    setSearchExtra([])
+    setSearchCursor(undefined)
+  }, [searchTerm])
 
   const messageQuery = useQuery({
     queryKey: ['message', messageId],
@@ -810,16 +829,25 @@ function MailWorkspace({
     setSettingsBusy(true)
     setSettingsNotice(null)
     try {
-      await apiCreateTemplate({
-        name,
-        subject: templateSubject,
-        body: templateBody,
-      })
+      if (editingTemplateId) {
+        await apiUpdateTemplate(editingTemplateId, {
+          name,
+          subject: templateSubject,
+          body: templateBody,
+        })
+      } else {
+        await apiCreateTemplate({
+          name,
+          subject: templateSubject,
+          body: templateBody,
+        })
+      }
       setTemplateName('')
       setTemplateSubject('')
       setTemplateBody('')
+      setEditingTemplateId(null)
       await queryClient.invalidateQueries({ queryKey: ['templates'] })
-      setSettingsNotice('Template saved.')
+      setSettingsNotice(editingTemplateId ? 'Template updated.' : 'Template saved.')
     } catch (err) {
       setSettingsNotice(err instanceof Error ? err.message : 'Could not save the template.')
     } finally {
@@ -827,11 +855,27 @@ function MailWorkspace({
     }
   }
 
+  function beginEditTemplate(template: TemplateDto) {
+    setEditingTemplateId(template.id)
+    setTemplateName(template.name)
+    setTemplateSubject(template.subject)
+    setTemplateBody(template.body)
+    setSettingsNotice(null)
+  }
+
+  function cancelEditTemplate() {
+    setEditingTemplateId(null)
+    setTemplateName('')
+    setTemplateSubject('')
+    setTemplateBody('')
+  }
+
   async function deleteTemplate(id: string) {
     setSettingsBusy(true)
     setSettingsNotice(null)
     try {
       await apiDeleteTemplate(id)
+      if (editingTemplateId === id) cancelEditTemplate()
       await queryClient.invalidateQueries({ queryKey: ['templates'] })
       setSettingsNotice('Template deleted.')
     } catch (err) {
@@ -962,8 +1006,35 @@ function MailWorkspace({
     }, 3500)
   }
 
-  const items = searching ? (searchQuery.data?.items ?? []) : (messagesQuery.data?.items ?? [])
-  const total = searching ? items.length : (messagesQuery.data?.total ?? activeFolder?.totalCount ?? 0)
+  const baseItems = searching ? (searchQuery.data?.items ?? []) : (messagesQuery.data?.items ?? [])
+  const extraItems = searching ? searchExtra : folderExtra
+  const items = [...baseItems, ...extraItems]
+  const total = searching ? (searchQuery.data?.total ?? items.length) : (messagesQuery.data?.total ?? activeFolder?.totalCount ?? 0)
+  const nextCursor = searching
+    ? (searchCursor ?? searchQuery.data?.nextCursor ?? null)
+    : (folderCursor ?? messagesQuery.data?.nextCursor ?? null)
+
+  async function loadMoreMessages() {
+    if (loadingMore || !nextCursor || (!searching && !folderId)) return
+    setLoadingMore(true)
+    setActionError(null)
+    try {
+      const res = searching
+        ? await apiSearch(searchTerm, 50, nextCursor)
+        : await apiMessages(folderId as string, 50, nextCursor)
+      if (searching) {
+        setSearchExtra((prev) => [...prev, ...res.items])
+        setSearchCursor(res.nextCursor ?? null)
+      } else {
+        setFolderExtra((prev) => [...prev, ...res.items])
+        setFolderCursor(res.nextCursor ?? null)
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not load more messages.')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
   const errorMessage =
     (foldersQuery.error instanceof Error && foldersQuery.error.message) ||
     (messagesQuery.error instanceof Error && messagesQuery.error.message) ||
@@ -1382,6 +1453,16 @@ function MailWorkspace({
               </button>
             ))
           )}
+          {nextCursor ? (
+            <button
+              type="button"
+              className="mx-btn mx-btn-ghost mx-load-more"
+              onClick={() => void loadMoreMessages()}
+              disabled={loadingMore}
+            >
+              {loadingMore ? 'Loading more…' : 'Load more messages'}
+            </button>
+          ) : null}
         </div>
       </section>
 
@@ -1775,6 +1856,14 @@ function MailWorkspace({
                           <button
                             type="button"
                             className="mx-btn mx-btn-ghost mx-btn-tiny"
+                            onClick={() => beginEditTemplate(template)}
+                            disabled={settingsBusy}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="mx-btn mx-btn-ghost mx-btn-tiny"
                             onClick={() => void deleteTemplate(template.id)}
                             disabled={settingsBusy}
                           >
@@ -1815,8 +1904,18 @@ function MailWorkspace({
                   onClick={() => void createTemplate()}
                   disabled={settingsBusy}
                 >
-                  Save template
+                  {editingTemplateId ? 'Update template' : 'Save template'}
                 </button>
+                {editingTemplateId ? (
+                  <button
+                    type="button"
+                    className="mx-btn mx-btn-ghost mx-btn-tiny"
+                    onClick={cancelEditTemplate}
+                    disabled={settingsBusy}
+                  >
+                    Cancel edit
+                  </button>
+                ) : null}
               </div>
 
               <div className="mx-settings-section">
@@ -2099,6 +2198,8 @@ function ComposerOverlay({
   const [savingDraft, setSavingDraft] = useState(false)
   const [draftId, setDraftId] = useState<string | null>(initial.draftMessageId ?? null)
   const [error, setError] = useState<string | null>(null)
+  const [attachments, setAttachments] = useState<UploadAttachmentDto[]>([])
+  const [attachmentBusy, setAttachmentBusy] = useState(false)
   const [activeAddressField, setActiveAddressField] = useState<'to' | 'cc' | null>(null)
   const [contactQuery, setContactQuery] = useState('')
   const templatesQuery = useQuery({
@@ -2138,16 +2239,51 @@ function ComposerOverlay({
     setActiveAddressField(null)
   }
 
+  async function attachFiles(fileList: FileList | null) {
+    if (!fileList?.length) return
+    const files = Array.from(fileList)
+    if (attachments.length + files.length > 5) {
+      setError('You can attach up to 5 files.')
+      return
+    }
+    for (const file of files) {
+      if (file.size > 10 * 1024 * 1024) {
+        setError(`${file.name} is larger than 10 MB.`)
+        return
+      }
+    }
+    setAttachmentBusy(true)
+    setError(null)
+    try {
+      const uploaded: UploadAttachmentDto[] = []
+      for (const file of files) {
+        uploaded.push(await apiUploadAttachment(file))
+      }
+      setAttachments((prev) => [...prev, ...uploaded])
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not upload the attachment.')
+    } finally {
+      setAttachmentBusy(false)
+    }
+  }
+
+  const outgoingAttachmentInputs = attachments.length
+    ? attachments.map((attachment) => ({ uploadId: attachment.id }))
+    : undefined
+
   async function closeWithAutoSave() {
-    if (busy || savingDraft) return
+    if (busy || savingDraft || attachmentBusy) return
     const sig = signature.trim()
     const meaningfulText = !initial.draftMessageId && text.trim() === sig ? '' : text.trim()
-    const hasContent = Boolean(to.trim() || cc.trim() || subject.trim() || meaningfulText)
+    const hasContent = Boolean(
+      to.trim() || cc.trim() || subject.trim() || meaningfulText || attachments.length,
+    )
     const changed =
       to !== initial.to ||
       cc !== initial.cc ||
       subject !== initial.subject ||
-      text !== initial.text
+      text !== initial.text ||
+      attachments.length > 0
     if (!hasContent || (initial.draftMessageId && !changed)) {
       setError(null)
       onClose()
@@ -2163,6 +2299,7 @@ function ComposerOverlay({
         cc: cc.trim() || undefined,
         subject,
         text,
+        attachments: outgoingAttachmentInputs,
       })
       setDraftId(result.messageId)
       await onDraftSaved()
@@ -2190,7 +2327,7 @@ function ComposerOverlay({
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || attachmentBusy) return
     if (!to.trim()) {
       setError('Add at least one recipient.')
       return
@@ -2204,6 +2341,7 @@ function ComposerOverlay({
         cc: cc.trim() || undefined,
         subject,
         text,
+        attachments: outgoingAttachmentInputs,
         inReplyTo: initial.inReplyTo || undefined,
         draftMessageId: draftId || undefined,
       })
@@ -2383,6 +2521,39 @@ function ComposerOverlay({
               disabled={busy}
             />
           </label>
+          <div className="mx-composer-attachments">
+            {attachments.map((attachment) => (
+              <span key={attachment.id} className="mx-attach-chip">
+                📎 {attachment.filename}
+                <small>{formatBytes(attachment.sizeBytes)}</small>
+                <button
+                  type="button"
+                  aria-label={`Remove ${attachment.filename}`}
+                  onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== attachment.id))}
+                  disabled={busy || savingDraft || attachmentBusy}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {attachments.length < 5 ? (
+              <label className="mx-attach-label">
+                {attachmentBusy ? 'Uploading…' : '📎 Attach files'}
+                <input
+                  type="file"
+                  multiple
+                  className="mx-visually-hidden"
+                  onChange={(event) => {
+                    const files = event.currentTarget.files
+                    void attachFiles(files)
+                    event.currentTarget.value = ''
+                  }}
+                  disabled={busy || savingDraft || attachmentBusy}
+                />
+              </label>
+            ) : null}
+            <span className="mx-attach-hint">Up to 5 files, 10 MB each / 20 MB total</span>
+          </div>
           {error ? (
             <p className="mx-error" role="alert">
               {error}
@@ -2397,7 +2568,7 @@ function ComposerOverlay({
                 type="button"
                 className="mx-btn mx-btn-ghost"
                 onClick={deleteDraft}
-                disabled={busy || savingDraft}
+                disabled={busy || savingDraft || attachmentBusy}
               >
                 Delete draft
               </button>
@@ -2406,12 +2577,16 @@ function ComposerOverlay({
               type="button"
               className="mx-btn mx-btn-ghost"
               onClick={closeWithAutoSave}
-              disabled={busy || savingDraft}
+              disabled={busy || savingDraft || attachmentBusy}
             >
               {savingDraft ? 'Saving draft…' : 'Close'}
             </button>
-            <button type="submit" className="mx-btn mx-btn-primary" disabled={busy || savingDraft}>
-              {busy ? 'Sending…' : 'Send'}
+            <button
+              type="submit"
+              className="mx-btn mx-btn-primary"
+              disabled={busy || savingDraft || attachmentBusy}
+            >
+              {busy ? 'Sending…' : attachmentBusy ? 'Uploading…' : 'Send'}
             </button>
           </div>
         </form>

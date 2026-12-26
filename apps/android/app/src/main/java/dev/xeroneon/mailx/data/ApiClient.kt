@@ -108,9 +108,11 @@ class ApiClient(
         token: String,
         folderId: String,
         limit: Int = 50,
+        cursor: String? = null,
     ): ApiResult<MessagesData> = withContext(Dispatchers.IO) {
+        val cursorQuery = if (cursor == null) "" else "&cursor=${java.net.URLEncoder.encode(cursor, "UTF-8")}"
         executeData(
-            get(origin, "/api/v1/folders/$folderId/messages?limit=$limit", token),
+            get(origin, "/api/v1/folders/$folderId/messages?limit=$limit$cursorQuery", token),
             MessagesData.serializer(),
         )
     }
@@ -140,9 +142,11 @@ class ApiClient(
         token: String,
         query: String,
         limit: Int = 50,
+        cursor: String? = null,
     ): ApiResult<SearchData> = withContext(Dispatchers.IO) {
         val encoded = java.net.URLEncoder.encode(query, "UTF-8")
-        executeData(get(origin, "/api/v1/search?q=$encoded&limit=$limit", token), SearchData.serializer())
+        val cursorQuery = if (cursor == null) "" else "&cursor=${java.net.URLEncoder.encode(cursor, "UTF-8")}"
+        executeData(get(origin, "/api/v1/search?q=$encoded&limit=$limit$cursorQuery", token), SearchData.serializer())
     }
 
     suspend fun updateFlags(
@@ -302,6 +306,43 @@ class ApiClient(
                 .build()
             executeData(request, DeleteTemplateResult.serializer())
         }
+
+    suspend fun updateTemplate(
+        origin: String,
+        token: String,
+        id: String,
+        request: UpdateTemplateRequest,
+    ): ApiResult<TemplateData> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(UpdateTemplateRequest.serializer(), request)
+        executeData(methodJson("PATCH", origin, "/api/v1/templates/$id", token, body), TemplateData.serializer())
+    }
+
+    suspend fun uploadAttachment(
+        origin: String,
+        token: String,
+        filename: String,
+        contentType: String,
+        bytes: ByteArray,
+    ): ApiResult<UploadData> = withContext(Dispatchers.IO) {
+        val name = java.net.URLEncoder.encode(filename, "UTF-8")
+        val type = java.net.URLEncoder.encode(contentType, "UTF-8")
+        val request = Request.Builder()
+            .url("${origin.trimEnd('/')}/api/v1/uploads?filename=$name&type=$type")
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer $token")
+            .post(bytes.toRequestBody("application/octet-stream".toMediaType()))
+            .build()
+        executeData(request, UploadData.serializer())
+    }
+
+    suspend fun importData(
+        origin: String,
+        token: String,
+        request: ImportDataRequest,
+    ): ApiResult<ImportDataResult> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(ImportDataRequest.serializer(), request)
+        executeData(postJson(origin, "/api/v1/import", token, body), ImportDataResult.serializer())
+    }
 
     suspend fun snoozeMessage(
         origin: String,

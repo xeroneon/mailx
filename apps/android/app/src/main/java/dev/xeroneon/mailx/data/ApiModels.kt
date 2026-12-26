@@ -161,6 +161,7 @@ data class FoldersData(val folders: List<FolderDto> = emptyList())
 data class MessagesData(
     val items: List<MessageSummaryDto> = emptyList(),
     val total: Int = 0,
+    val nextCursor: String? = null,
 )
 
 @Serializable
@@ -174,12 +175,28 @@ data class SyncData(
 
 // ── Compose + threads (M2) ──────────────────────────────────────────────────
 @Serializable
+data class UploadRef(val uploadId: String)
+
+@Serializable
+data class UploadedAttachmentDto(
+    val id: String,
+    val filename: String = "",
+    val contentType: String = "application/octet-stream",
+    val sizeBytes: Int = 0,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class UploadData(val upload: UploadedAttachmentDto)
+
+@Serializable
 data class SendMessageRequest(
     val accountId: String,
     val to: String,
     val cc: String? = null,
     val subject: String? = null,
     val text: String,
+    val attachments: List<UploadRef>? = null,
     val inReplyTo: String? = null,
     val draftMessageId: String? = null,
 )
@@ -198,6 +215,7 @@ data class SaveDraftRequest(
     val cc: String? = null,
     val subject: String? = null,
     val text: String,
+    val attachments: List<UploadRef>? = null,
 )
 
 @Serializable
@@ -214,6 +232,7 @@ data class ThreadData(val items: List<MessageSummaryDto> = emptyList())
 data class SearchData(
     val items: List<MessageSummaryDto> = emptyList(),
     val total: Int = 0,
+    val nextCursor: String? = null,
 )
 
 @Serializable
@@ -361,6 +380,25 @@ data class CreateTemplateRequest(
     val name: String,
     val subject: String? = null,
     val body: String? = null,
+)
+
+@Serializable
+data class UpdateTemplateRequest(
+    val name: String? = null,
+    val subject: String? = null,
+    val body: String? = null,
+)
+
+@Serializable
+data class ImportDataRequest(
+    val settings: UpdateSettingsRequest? = null,
+    val templates: List<ExportTemplateDto>? = null,
+)
+
+@Serializable
+data class ImportDataResult(
+    val settingsUpdated: Boolean = false,
+    val templatesImported: Int = 0,
 )
 
 @Serializable

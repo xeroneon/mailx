@@ -90,9 +90,11 @@ export const apiFolders = (accountId: string) =>
     `/api/v1/accounts/${encodeURIComponent(accountId)}/folders`,
   )
 
-export const apiMessages = (folderId: string, limit = 50) =>
-  apiRequest<{ items: MessageSummary[]; total: number }>(
-    `/api/v1/folders/${encodeURIComponent(folderId)}/messages?limit=${limit}`,
+export const apiMessages = (folderId: string, limit = 50, cursor?: string | null) =>
+  apiRequest<{ items: MessageSummary[]; total: number; nextCursor?: string | null }>(
+    `/api/v1/folders/${encodeURIComponent(folderId)}/messages?limit=${limit}${
+      cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+    }`,
   )
 
 export const apiMessage = (messageId: string) =>
@@ -123,10 +125,48 @@ export const apiDeleteDraft = (accountId: string, messageId: string) =>
     { method: 'DELETE' },
   )
 
-export const apiSearch = (query: string, limit = 50) =>
-  apiRequest<{ items: MessageSummary[]; total: number }>(
-    `/api/v1/search?q=${encodeURIComponent(query)}&limit=${limit}`,
+export const apiSearch = (query: string, limit = 50, cursor?: string | null) =>
+  apiRequest<{ items: MessageSummary[]; total: number; nextCursor?: string | null }>(
+    `/api/v1/search?q=${encodeURIComponent(query)}&limit=${limit}${
+      cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+    }`,
   )
+
+export type UploadAttachmentDto = {
+  id: string
+  filename: string
+  contentType: string
+  sizeBytes: number
+  createdAt: string
+}
+
+/** Upload an outgoing attachment as raw application/octet-stream (M7). */
+export async function apiUploadAttachment(file: File): Promise<UploadAttachmentDto> {
+  const query = `filename=${encodeURIComponent(file.name || 'attachment')}&type=${encodeURIComponent(
+    file.type || 'application/octet-stream',
+  )}`
+  const response = await fetch(`/api/v1/uploads?${query}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream' },
+    body: file,
+  })
+  let envelope: ApiEnvelope<{ upload: UploadAttachmentDto }> | null = null
+  try {
+    envelope = (await response.json()) as ApiEnvelope<{ upload: UploadAttachmentDto }>
+  } catch {
+    envelope = null
+  }
+  if (!response.ok || !envelope || !envelope.ok) {
+    const error = envelope && !envelope.ok ? envelope.error : undefined
+    throw new ApiError(
+      error?.message ?? `Upload failed (${response.status})`,
+      error?.code ?? 'http_error',
+      response.status,
+    )
+  }
+  return envelope.data.upload
+}
 
 export const apiMarkRead = (messageId: string, read = true) =>
   apiRequest<{ message: MessageDetail }>(
@@ -251,6 +291,15 @@ export const apiTemplates = () => apiRequest<{ templates: TemplateDto[] }>('/api
 export const apiCreateTemplate = (input: { name: string; subject?: string; body?: string }) =>
   apiRequest<{ template: TemplateDto }>('/api/v1/templates', {
     method: 'POST',
+    body: JSON.stringify(input),
+  })
+
+export const apiUpdateTemplate = (
+  id: string,
+  input: { name?: string; subject?: string; body?: string },
+) =>
+  apiRequest<{ template: TemplateDto }>(`/api/v1/templates/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
     body: JSON.stringify(input),
   })
 
