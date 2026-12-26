@@ -1,5 +1,7 @@
 package dev.xeroneon.mailx.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,6 +70,10 @@ fun SettingsScreen(controller: MailXController) {
         (quietStart != settings.quietStart || quietEnd != settings.quietEnd)
     var signature by remember { mutableStateOf("") }
     var themeChoice by remember { mutableStateOf(controller.themePreference) }
+    var templateName by remember { mutableStateOf("") }
+    var templateSubject by remember { mutableStateOf("") }
+    var templateBody by remember { mutableStateOf("") }
+    var tokenName by remember { mutableStateOf("") }
     LaunchedEffect(controller.userSettings) {
         controller.userSettings?.let {
             signature = it.signature
@@ -263,6 +269,164 @@ fun SettingsScreen(controller: MailXController) {
                 }
             }
 
+            SettingsCard(title = "Templates") {
+                if (controller.templates.isEmpty()) {
+                    Text("No templates yet — save one for recurring replies.", color = colors.textSubtle, fontSize = 11.5.sp)
+                } else {
+                    controller.templates.forEach { template ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(template.name, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                if (template.subject.isNotBlank()) {
+                                    Text(template.subject, color = colors.textSubtle, fontSize = 11.sp)
+                                }
+                            }
+                            SettingsPill(
+                                label = "Delete",
+                                enabled = !controller.m6Loading,
+                                onClick = { controller.deleteTemplateAsync(template.id) },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                SettingsInputField(
+                    label = "Name",
+                    value = templateName,
+                    onChange = { templateName = it },
+                    enabled = !controller.m6Loading,
+                )
+                SettingsInputField(
+                    label = "Subject (optional)",
+                    value = templateSubject,
+                    onChange = { templateSubject = it },
+                    enabled = !controller.m6Loading,
+                )
+                SettingsInputField(
+                    label = "Body",
+                    value = templateBody,
+                    onChange = { templateBody = it },
+                    enabled = !controller.m6Loading,
+                    singleLine = false,
+                )
+                Spacer(Modifier.height(6.dp))
+                SettingsPill(
+                    label = "Save template",
+                    primary = templateName.isNotBlank(),
+                    enabled = !controller.m6Loading && templateName.isNotBlank(),
+                    onClick = {
+                        controller.createTemplateAsync(templateName, templateSubject, templateBody)
+                        templateName = ""
+                        templateSubject = ""
+                        templateBody = ""
+                    },
+                )
+            }
+
+            SettingsCard(title = "API tokens") {
+                Text(
+                    "Bearer tokens for scripts and CLI access (Authorization: Bearer mxp_…). They inherit full mailbox access.",
+                    color = colors.textSubtle,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                val activeTokens = controller.tokens.filter { it.revokedAt == null }
+                if (activeTokens.isEmpty()) {
+                    Text("No active API tokens.", color = colors.textSubtle, fontSize = 11.5.sp)
+                } else {
+                    activeTokens.forEach { token ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(token.name, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "${token.prefix}…" + if (token.lastUsedAt == null) " · never used" else " · used",
+                                    color = colors.textSubtle,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            SettingsPill(
+                                label = "Revoke",
+                                enabled = !controller.m6Loading,
+                                onClick = { controller.revokeTokenAsync(token.id) },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        SettingsInputField(
+                            label = "Token name",
+                            value = tokenName,
+                            onChange = { tokenName = it },
+                            enabled = !controller.m6Loading,
+                        )
+                    }
+                    SettingsPill(
+                        label = "Create token",
+                        primary = tokenName.isNotBlank(),
+                        enabled = !controller.m6Loading && tokenName.isNotBlank(),
+                        onClick = {
+                            controller.createTokenAsync(tokenName)
+                            tokenName = ""
+                        },
+                    )
+                }
+                controller.newPlainToken?.let { plain ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Copy this token now — it will not be shown again:",
+                        color = colors.textMuted,
+                        fontSize = 11.sp,
+                    )
+                    Text(
+                        plain,
+                        color = colors.text,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceRaised)
+                            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    SettingsPill(
+                        label = "Copy token",
+                        onClick = {
+                            val cm = context.getSystemService(ClipboardManager::class.java)
+                            cm?.setPrimaryClip(ClipData.newPlainText("MailX API token", plain))
+                            controller.postSettingsNotice("Token copied to clipboard.")
+                        },
+                    )
+                }
+            }
+
+            SettingsCard(title = "Data") {
+                Text(
+                    "Export includes settings and templates only — never mailbox passwords, sessions or API tokens.",
+                    color = colors.textSubtle,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                SettingsPill(
+                    label = "Export data (share JSON)",
+                    enabled = true,
+                    onClick = { controller.exportDataAsync(context) },
+                )
+            }
+
             SettingsCard(title = "Notifications") {
                 StatusRow("Push status", controller.pushStatus)
                 StatusRow(
@@ -454,6 +618,34 @@ private fun SettingsPill(
             },
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun SettingsInputField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    enabled: Boolean,
+    singleLine: Boolean = true,
+) {
+    val colors = LocalMx.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = colors.textSubtle, fontSize = 10.5.sp)
+        BasicTextField(
+            value = value,
+            onValueChange = { if (it.length <= 20_000) onChange(it) },
+            enabled = enabled,
+            singleLine = singleLine,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceRaised)
+                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            textStyle = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 18.sp),
+            cursorBrush = SolidColor(colors.accentStrong),
         )
     }
 }

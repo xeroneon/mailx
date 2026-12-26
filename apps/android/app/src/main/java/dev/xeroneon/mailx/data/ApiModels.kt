@@ -317,5 +317,80 @@ data class ContactDto(
     val count: Int = 0,
 )
 
+// ── M6: tokens, templates, snooze, export ─────────────────────────────────
+@Serializable
+data class ApiTokenDto(
+    val id: String,
+    val name: String = "",
+    val prefix: String = "",
+    val createdAt: String = "",
+    val lastUsedAt: String? = null,
+    val revokedAt: String? = null,
+)
+
+@Serializable
+data class TokensData(val tokens: List<ApiTokenDto> = emptyList())
+
+@Serializable
+data class CreateTokenRequest(val name: String)
+
+@Serializable
+data class CreateTokenData(
+    val token: ApiTokenDto,
+    val plainToken: String = "",
+)
+
+@Serializable
+data class RevokeTokenResult(val revoked: Boolean = true)
+
+@Serializable
+data class TemplateDto(
+    val id: String,
+    val name: String = "",
+    val subject: String = "",
+    val body: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class TemplatesData(val templates: List<TemplateDto> = emptyList())
+
+@Serializable
+data class CreateTemplateRequest(
+    val name: String,
+    val subject: String? = null,
+    val body: String? = null,
+)
+
+@Serializable
+data class TemplateData(val template: TemplateDto)
+
+@Serializable
+data class DeleteTemplateResult(val deleted: Boolean = true)
+
+@Serializable
+data class SnoozeRequest(val minutes: Int)
+
+@Serializable
+data class SnoozeResult(
+    val snoozed: Boolean = true,
+    val snoozeUntil: String = "",
+)
+
+@Serializable
+data class ExportTemplateDto(
+    val name: String = "",
+    val subject: String = "",
+    val body: String = "",
+)
+
+@Serializable
+data class ExportDataDto(
+    val exportedAt: String = "",
+    val settings: UserSettingsDto = UserSettingsDto(),
+    val templates: List<ExportTemplateDto> = emptyList(),
+)
+
 @Serializable
 data class ContactsData(val contacts: List<ContactDto> = emptyList())

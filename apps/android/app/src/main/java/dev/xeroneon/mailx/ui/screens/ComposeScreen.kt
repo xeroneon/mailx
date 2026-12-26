@@ -25,12 +25,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +62,21 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
     var subject by remember(initial) { mutableStateOf(initial.subject) }
     var text by remember(initial) { mutableStateOf(initial.text) }
     var contactTarget by remember { mutableStateOf("to") }
+    var templatePickerOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(initial) { controller.loadTemplatesAsync() }
+
+    fun applyTemplate(template: dev.xeroneon.mailx.data.TemplateDto) {
+        if (template.subject.isNotBlank()) subject = template.subject
+        val sig = controller.signature
+        val base = if (text.trim().isEmpty() || text.trim() == sig) "" else text.trimEnd()
+        val body = if (sig.isNotEmpty()) {
+            template.body + (if (template.body.endsWith("\n")) "" else "\n\n") + sig
+        } else {
+            template.body
+        }
+        text = if (base.isNotEmpty()) "$base\n\n${template.body}" else body
+        templatePickerOpen = false
+    }
 
     val currentDraft = {
         ComposeDraft(
@@ -123,6 +141,19 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                         fontSize = 11.sp,
                     )
                 }
+                if (controller.templates.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.surfaceRaised)
+                            .border(1.dp, colors.border, RoundedCornerShape(50))
+                            .clickable(enabled = !busy) { templatePickerOpen = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text("Templates", color = colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -149,6 +180,41 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                         )
                     }
                 }
+            }
+
+            if (templatePickerOpen) {
+                AlertDialog(
+                    onDismissRequest = { templatePickerOpen = false },
+                    containerColor = colors.surface,
+                    title = { Text("Insert template", color = colors.text, fontWeight = FontWeight.SemiBold) },
+                    text = {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            controller.templates.forEach { template ->
+                                TextButton(
+                                    onClick = { applyTemplate(template) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            template.name,
+                                            color = colors.text,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        if (template.subject.isNotBlank()) {
+                                            Text(template.subject, color = colors.textSubtle, fontSize = 11.5.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { templatePickerOpen = false }) {
+                            Text("Close", color = colors.textMuted)
+                        }
+                    },
+                )
             }
 
             Column(

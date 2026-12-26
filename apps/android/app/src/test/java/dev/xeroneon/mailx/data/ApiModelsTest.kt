@@ -64,4 +64,30 @@ class ApiModelsTest {
         assertEquals("alice@example.com", contacts.contacts.single().email)
         assertEquals(3, contacts.contacts.single().count)
     }
+
+    @Test
+    fun m6TokensTemplatesAndSnoozeDecode() {
+        val tokenData = ApiJson.decodeFromString(
+            CreateTokenData.serializer(),
+            """{"token":{"id":"tok_1","name":"CLI","prefix":"mxp_abc","createdAt":"2026-12-27T18:00:00.000Z","lastUsedAt":null,"revokedAt":null},"plainToken":"mxp_abc_secret"}""",
+        )
+        assertEquals("mxp_abc_secret", tokenData.plainToken)
+        assertEquals("CLI", tokenData.token.name)
+
+        val templates = ApiJson.decodeFromString(
+            TemplatesData.serializer(),
+            """{"templates":[{"id":"tpl_1","name":"Follow up","subject":"Hi","body":"Body","createdAt":"2026-12-27T18:00:00.000Z","updatedAt":"2026-12-27T18:00:00.000Z"}]}""",
+        )
+        assertEquals("Follow up", templates.templates.single().name)
+
+        val snooze = ApiJson.decodeFromString(
+            SnoozeResult.serializer(),
+            """{"snoozed":true,"snoozeUntil":"2026-12-27T19:00:00.000Z"}""",
+        )
+        assertEquals("2026-12-27T19:00:00.000Z", snooze.snoozeUntil)
+
+        val encoded = ApiJson.encodeToString(CreateTemplateRequest.serializer(), CreateTemplateRequest("Weekly", null, "Hello"))
+        assertTrue(encoded, encoded.contains("\"name\":\"Weekly\""))
+        assertTrue(encoded, !encoded.contains("subject"))
+    }
 }

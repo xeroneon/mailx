@@ -198,6 +198,7 @@ fun MailScreen(controller: MailXController) {
                         onArchive = { controller.archiveSelectedAsync() },
                         onDelete = { controller.deleteSelectedAsync() },
                         onMove = { controller.openMovePicker() },
+                        onSnooze = { minutes -> controller.snoozeSelectedAsync(minutes) },
                         onDownloadAttachment = { att -> controller.downloadAttachmentAsync(att) },
                         onOpenMessage = { id -> controller.openMessageAsync(id) },
                     )
@@ -847,10 +848,12 @@ private fun ReaderView(
     onArchive: () -> Unit,
     onDelete: () -> Unit,
     onMove: () -> Unit,
+    onSnooze: (Int) -> Unit,
     onDownloadAttachment: (dev.xeroneon.mailx.data.AttachmentDto) -> Unit,
     onOpenMessage: (String) -> Unit,
 ) {
     val colors = LocalMx.current
+    var snoozeOpen by remember { mutableStateOf(false) }
     val dateMs = MailRules.parseIsoMs(detail.date)
     val sender = detail.from.firstOrNull()
     val senderName = MailRules.senderLabel(detail.from)
@@ -937,6 +940,41 @@ private fun ReaderView(
                     onClick = onDelete,
                 )
                 ReaderChip(label = "Move…", onClick = onMove)
+                if (folderRole != "snooze") {
+                    ReaderChip(label = "Snooze…", onClick = { snoozeOpen = true })
+                }
+            }
+            if (snoozeOpen) {
+                AlertDialog(
+                    onDismissRequest = { snoozeOpen = false },
+                    containerColor = colors.surface,
+                    title = { Text("Snooze message", color = colors.text, fontWeight = FontWeight.SemiBold) },
+                    text = {
+                        Column {
+                            listOf(
+                                60 to "1 hour",
+                                240 to "4 hours",
+                                1440 to "Tomorrow (24h)",
+                                10080 to "1 week",
+                            ).forEach { (minutes, label) ->
+                                TextButton(
+                                    onClick = {
+                                        snoozeOpen = false
+                                        onSnooze(minutes)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(label, color = colors.text, fontSize = 14.sp, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { snoozeOpen = false }) {
+                            Text("Cancel", color = colors.textMuted)
+                        }
+                    },
+                )
             }
 
             if (thread.size > 1) {

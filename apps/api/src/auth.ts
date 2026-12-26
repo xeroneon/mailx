@@ -1,6 +1,15 @@
 import { ERROR_CODES, type ErrorCode } from '@mailx/contract'
 import { hashToken } from '@mailx/core'
-import { findSessionWithUserByTokenHash, touchSession, type Db, type Session, type User } from '@mailx/db'
+import {
+  findApiTokenWithUserByTokenHash,
+  findSessionWithUserByTokenHash,
+  touchApiToken,
+  touchSession,
+  type ApiToken,
+  type Db,
+  type Session,
+  type User,
+} from '@mailx/db'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { cookieShouldBeSecure, isOriginAllowed, type ApiConfig } from './config.ts'
 
@@ -11,6 +20,8 @@ export type AuthContext = {
   user: User
   session: Session
   transport: AuthTransport
+  /** Present when the caller authenticated with a personal API token (M6). */
+  apiToken?: ApiToken
 }
 
 export type AuthDeps = { db: Db; config: ApiConfig; now: () => number }
@@ -81,20 +92,50 @@ function resolveToken(
   transport: AuthTransport,
 ): { ok: true; auth: AuthContext } | { ok: false; status: number; code: ErrorCode; message: string } {
   const found = findSessionWithUserByTokenHash(db, hashToken(token))
-  if (!found) return { ok: false, status: 401, code: ERROR_CODES.authRequired, message: 'Authentication required.' }
-  const { session, user } = found
-  if (session.revokedAt !== null || session.expiresAt <= nowMs) {
+  if (!found) {
+    // Personal API tokens (mxp_…) authenticate as a synthetic device session.
+    const api = findApiTokenWithUserByTokenHash(db, hashToken(token))
+    if (!api) {
+      return { ok: false, status: 401, code: ERROR_CODES.authRequired, message: 'Authentication required.' }
+    }
+    if (api.token.revokedAt !== null) {
+      return { ok: false, status: 401, code: ERROR_CODES.authRequired, message: 'Authentication required.' }
+    }
+    if (api.user.status !== 'active') {
+      return { ok: false, status: 403, code: ERROR_CODES.accountDisabled, message: 'This account is disabled.' }
+    }
+    touchApiToken(db, api.token.id, nowMs)
+    const synthetic: Session = {
+      id: api.token.id,
+      userId: api.user.id,
+      kind: 'device',
+      deviceName: `API token: ${api.token.name}`,
+      createdAt: api.token.createdAt,
+      lastUsedAt: nowMs,
+      expiresAt: nowMs + config.sessionTtlMs,
+      revokedAt: null,
+    }
+    return {
+      ok: true,
+      auth: { user: api.user, session: synthetic, transport, apiToken: api.token },
+    }
+  }
+  if (found.session.revokedAt !== null || found.session.expiresAt <= nowMs) {
     return { ok: false, status: 401, code: ERROR_CODES.authRequired, message: 'Authentication required.' }
   }
-  if (user.status !== 'active') {
+  if (found.user.status !== 'active') {
     return { ok: false, status: 403, code: ERROR_CODES.accountDisabled, message: 'This account is disabled.' }
   }
   // Sliding expiry: every authenticated request extends the session.
   const expiresAt = nowMs + config.sessionTtlMs
-  touchSession(db, session.id, nowMs, expiresAt)
+  touchSession(db, found.session.id, nowMs, expiresAt)
   return {
     ok: true,
-    auth: { user, session: { ...session, lastUsedAt: nowMs, expiresAt }, transport },
+    auth: {
+      user: found.user,
+      session: { ...found.session, lastUsedAt: nowMs, expiresAt },
+      transport,
+    },
   }
 }
 

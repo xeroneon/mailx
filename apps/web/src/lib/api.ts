@@ -217,5 +217,61 @@ export const apiContacts = (query: string, limit = 8) =>
     `/api/v1/contacts?q=${encodeURIComponent(query)}&limit=${limit}`,
   )
 
+export type ApiTokenDto = {
+  id: string
+  name: string
+  prefix: string
+  createdAt: string
+  lastUsedAt: string | null
+  revokedAt: string | null
+}
+
+export const apiTokens = () => apiRequest<{ tokens: ApiTokenDto[] }>('/api/v1/tokens')
+
+export const apiCreateToken = (name: string) =>
+  apiRequest<{ token: ApiTokenDto; plainToken: string }>('/api/v1/tokens', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  })
+
+export const apiRevokeToken = (id: string) =>
+  apiRequest<{ revoked: true }>(`/api/v1/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export type TemplateDto = {
+  id: string
+  name: string
+  subject: string
+  body: string
+  createdAt: string
+  updatedAt: string
+}
+
+export const apiTemplates = () => apiRequest<{ templates: TemplateDto[] }>('/api/v1/templates')
+
+export const apiCreateTemplate = (input: { name: string; subject?: string; body?: string }) =>
+  apiRequest<{ template: TemplateDto }>('/api/v1/templates', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+
+export const apiDeleteTemplate = (id: string) =>
+  apiRequest<{ deleted: true }>(`/api/v1/templates/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+
+export const apiSnoozeMessage = (messageId: string, minutes: number) =>
+  apiRequest<{ snoozed: true; snoozeUntil: string }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}/snooze`,
+    { method: 'POST', body: JSON.stringify({ minutes }) },
+  )
+
+export const apiExportData = () => apiRequest<unknown>('/api/v1/export')
+
+export const apiImportData = (input: unknown) =>
+  apiRequest<{ settingsUpdated: boolean; templatesImported: number }>('/api/v1/import', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+
 export const attachmentUrl = (attachmentId: string) =>
   `/api/v1/attachments/${encodeURIComponent(attachmentId)}`

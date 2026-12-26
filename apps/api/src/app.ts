@@ -40,6 +40,9 @@ import { PushNotifier } from './mail/push.ts'
 import { registerMailRoutes } from './routes/mail.ts'
 import { registerPushRoutes } from './routes/push.ts'
 import { registerSettingsRoutes } from './routes/settings.ts'
+import { registerSnoozeRoutes } from './routes/snooze.ts'
+import { registerTemplateRoutes } from './routes/templates.ts'
+import { registerTokenRoutes } from './routes/tokens.ts'
 
 export type AppOptions = {
   config: ApiConfig
@@ -81,6 +84,16 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   })
 
   const deps: AuthDeps = { db, config, now }
+
+  // Security headers on every response (M6 hardening; CSP is left to the
+  // SSR/proxy layer because TanStack injects inline hydration scripts).
+  app.addHook('onSend', async (_req, reply, payload) => {
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('x-frame-options', 'DENY')
+    reply.header('referrer-policy', 'no-referrer')
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=()')
+    return payload
+  })
 
   const issueSession = (
     userId: string,
@@ -225,11 +238,12 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   })
 
   // ── Mail accounts, folders, messages (M1) ─────────────────────────────────
+  const gateway = opts.gateway ?? new ImapflowGateway()
   registerMailRoutes(app, {
     db,
     config,
     now,
-    gateway: opts.gateway ?? new ImapflowGateway(),
+    gateway,
     engine: opts.engine,
     sendRaw: opts.sendRaw,
     authDeps: deps,
@@ -249,6 +263,11 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   // ── User settings + contacts derived from history (M5) ─────────────────────
   registerSettingsRoutes(app, { db, now, authDeps: deps })
+
+  // ── M6: API tokens, templates, snoozing ────────────────────────────────────
+  registerTokenRoutes(app, { db, now, authDeps: deps })
+  registerTemplateRoutes(app, { db, now, authDeps: deps })
+  registerSnoozeRoutes(app, { db, now, gateway, engine: opts.engine, authDeps: deps })
 
   app.setNotFoundHandler((_req, reply) =>
     fail(reply, 404, ERROR_CODES.notFound, 'Not found.'),

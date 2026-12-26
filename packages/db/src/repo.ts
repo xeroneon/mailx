@@ -1343,6 +1343,288 @@ export function listContactsForUser(
     .slice(0, Math.max(1, Math.min(limit, 25)))
 }
 
+export type ApiToken = {
+  id: string
+  userId: string
+  name: string
+  prefix: string
+  tokenHash: string
+  createdAt: number
+  lastUsedAt: number | null
+  revokedAt: number | null
+}
+
+type ApiTokenRow = {
+  id: string
+  user_id: string
+  name: string
+  prefix: string
+  token_hash: string
+  created_at: number
+  last_used_at: number | null
+  revoked_at: number | null
+}
+
+function toApiToken(row: ApiTokenRow): ApiToken {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    prefix: row.prefix,
+    tokenHash: row.token_hash,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+    revokedAt: row.revoked_at,
+  }
+}
+
+export function createApiToken(
+  db: Db,
+  input: { id: string; userId: string; name: string; prefix: string; tokenHash: string; now: number },
+): ApiToken {
+  db.prepare(
+    `INSERT INTO api_tokens (id, user_id, name, prefix, token_hash, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(input.id, input.userId, input.name, input.prefix, input.tokenHash, input.now)
+  return getApiToken(db, input.id) as ApiToken
+}
+
+export function getApiToken(db: Db, id: string): ApiToken | undefined {
+  const row = db.prepare('SELECT * FROM api_tokens WHERE id = ?').get(id) as ApiTokenRow | undefined
+  return row ? toApiToken(row) : undefined
+}
+
+export function listApiTokens(db: Db, userId: string): ApiToken[] {
+  const rows = db
+    .prepare('SELECT * FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC')
+    .all(userId) as ApiTokenRow[]
+  return rows.map(toApiToken)
+}
+
+export function findApiTokenWithUserByTokenHash(
+  db: Db,
+  tokenHash: string,
+): { token: ApiToken; user: User } | null {
+  const row = db.prepare('SELECT * FROM api_tokens WHERE token_hash = ?').get(tokenHash) as
+    | ApiTokenRow
+    | undefined
+  if (!row) return null
+  const user = getUser(db, row.user_id)
+  if (!user) return null
+  return { token: toApiToken(row), user }
+}
+
+export function touchApiToken(db: Db, tokenId: string, nowMs: number): void {
+  db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(nowMs, tokenId)
+}
+
+export function revokeApiToken(db: Db, id: string, userId: string, nowMs: number): boolean {
+  const result = db
+    .prepare('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL')
+    .run(nowMs, id, userId)
+  return result.changes > 0
+}
+
+export type Template = {
+  id: string
+  name: string
+  subject: string
+  body: string
+  createdAt: number
+  updatedAt: number
+}
+
+type TemplateRow = {
+  id: string
+  user_id: string
+  name: string
+  subject: string
+  body: string
+  created_at: number
+  updated_at: number
+}
+
+function toTemplate(row: TemplateRow): Template {
+  return {
+    id: row.id,
+    name: row.name,
+    subject: row.subject,
+    body: row.body,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+export function listTemplates(db: Db, userId: string): Template[] {
+  const rows = db
+    .prepare('SELECT * FROM templates WHERE user_id = ? ORDER BY name COLLATE NOCASE ASC')
+    .all(userId) as TemplateRow[]
+  return rows.map(toTemplate)
+}
+
+export function getTemplate(db: Db, id: string, userId: string): Template | undefined {
+  const row = db
+    .prepare('SELECT * FROM templates WHERE id = ? AND user_id = ?')
+    .get(id, userId) as TemplateRow | undefined
+  return row ? toTemplate(row) : undefined
+}
+
+export function createTemplate(
+  db: Db,
+  input: {
+    id: string
+    userId: string
+    name: string
+    subject: string
+    body: string
+    now: number
+  },
+): Template {
+  db.prepare(
+    `INSERT INTO templates (id, user_id, name, subject, body, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(input.id, input.userId, input.name, input.subject, input.body, input.now, input.now)
+  return getTemplate(db, input.id, input.userId) as Template
+}
+
+export function updateTemplate(
+  db: Db,
+  input: {
+    id: string
+    userId: string
+    name?: string
+    subject?: string
+    body?: string
+    now: number
+  },
+): Template | undefined {
+  const current = getTemplate(db, input.id, input.userId)
+  if (!current) return undefined
+  db.prepare(
+    `UPDATE templates SET name = ?, subject = ?, body = ?, updated_at = ?
+     WHERE id = ? AND user_id = ?`,
+  ).run(
+    input.name ?? current.name,
+    input.subject ?? current.subject,
+    input.body ?? current.body,
+    input.now,
+    input.id,
+    input.userId,
+  )
+  return getTemplate(db, input.id, input.userId)
+}
+
+export function deleteTemplate(db: Db, id: string, userId: string): boolean {
+  const result = db.prepare('DELETE FROM templates WHERE id = ? AND user_id = ?').run(id, userId)
+  return result.changes > 0
+}
+
+export type SnoozeJob = {
+  id: string
+  userId: string
+  accountId: string
+  messageId: string
+  rfcMessageId: string
+  returnPath: string
+  snoozeUntil: number
+  createdAt: number
+  attempts: number
+  lastError: string | null
+}
+
+type SnoozeRow = {
+  id: string
+  user_id: string
+  account_id: string
+  message_id: string
+  rfc_message_id: string
+  return_path: string
+  snooze_until: number
+  created_at: number
+  done_at: number | null
+  attempts: number
+  last_error: string | null
+}
+
+function toSnooze(row: SnoozeRow): SnoozeJob {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    accountId: row.account_id,
+    messageId: row.message_id,
+    rfcMessageId: row.rfc_message_id,
+    returnPath: row.return_path,
+    snoozeUntil: row.snooze_until,
+    createdAt: row.created_at,
+    attempts: row.attempts,
+    lastError: row.last_error,
+  }
+}
+
+export function createSnooze(
+  db: Db,
+  input: {
+    id: string
+    userId: string
+    accountId: string
+    messageId: string
+    rfcMessageId: string
+    returnPath: string
+    snoozeUntil: number
+    now: number
+  },
+): SnoozeJob {
+  db.prepare(
+    `INSERT INTO snoozes (id, user_id, account_id, message_id, rfc_message_id, return_path, snooze_until, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    input.id,
+    input.userId,
+    input.accountId,
+    input.messageId,
+    input.rfcMessageId,
+    input.returnPath,
+    input.snoozeUntil,
+    input.now,
+  )
+  return getSnooze(db, input.id) as SnoozeJob
+}
+
+export function getSnooze(db: Db, id: string): SnoozeJob | undefined {
+  const row = db.prepare('SELECT * FROM snoozes WHERE id = ?').get(id) as SnoozeRow | undefined
+  return row ? toSnooze(row) : undefined
+}
+
+export function listDueSnoozes(db: Db, nowMs: number, limit = 25): SnoozeJob[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM snoozes WHERE done_at IS NULL AND snooze_until <= ?
+       ORDER BY snooze_until ASC LIMIT ?`,
+    )
+    .all(nowMs, limit) as SnoozeRow[]
+  return rows.map(toSnooze)
+}
+
+export function listActiveSnoozesForUser(db: Db, userId: string): SnoozeJob[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM snoozes WHERE user_id = ? AND done_at IS NULL ORDER BY snooze_until ASC`,
+    )
+    .all(userId) as SnoozeRow[]
+  return rows.map(toSnooze)
+}
+
+export function markSnoozeDone(db: Db, id: string, nowMs: number): void {
+  db.prepare('UPDATE snoozes SET done_at = ?, last_error = NULL WHERE id = ?').run(nowMs, id)
+}
+
+export function recordSnoozeFailure(db: Db, id: string, error: string): void {
+  db.prepare('UPDATE snoozes SET attempts = attempts + 1, last_error = ? WHERE id = ?').run(
+    error.slice(0, 300),
+    id,
+  )
+}
+
 export function listAttachmentsForMessage(db: Db, messageId: string): Attachment[] {
   const rows = db
     .prepare('SELECT * FROM attachments WHERE message_id = ? ORDER BY rowid ASC')

@@ -2,6 +2,7 @@ package dev.xeroneon.mailx.ui
 
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -11,10 +12,15 @@ import androidx.compose.runtime.setValue
 import dev.xeroneon.mailx.MailXApplication
 import dev.xeroneon.mailx.data.AccountDto
 import dev.xeroneon.mailx.data.AddressDto
+import dev.xeroneon.mailx.data.ApiJson
 import dev.xeroneon.mailx.data.ApiResult
+import dev.xeroneon.mailx.data.ApiTokenDto
 import dev.xeroneon.mailx.data.AttachmentDto
 import dev.xeroneon.mailx.data.ContactDto
+import dev.xeroneon.mailx.data.CreateTemplateRequest
+import dev.xeroneon.mailx.data.ExportDataDto
 import dev.xeroneon.mailx.data.FolderDto
+import dev.xeroneon.mailx.data.TemplateDto
 import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
 import dev.xeroneon.mailx.data.MessageSummaryDto
@@ -34,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
 
 enum class Boot { Checking, SignedOut, SignedIn }
 
@@ -75,6 +82,14 @@ class MailXController(private val app: MailXApplication) {
     var settingsNotice by mutableStateOf<String?>(null)
         private set
     var contactSuggestions by mutableStateOf<List<ContactDto>>(emptyList())
+        private set
+    var templates by mutableStateOf<List<TemplateDto>>(emptyList())
+        private set
+    var tokens by mutableStateOf<List<ApiTokenDto>>(emptyList())
+        private set
+    var newPlainToken by mutableStateOf<String?>(null)
+        private set
+    var m6Loading by mutableStateOf(false)
         private set
     var folders by mutableStateOf<List<FolderDto>>(emptyList())
         private set
@@ -381,8 +396,181 @@ class MailXController(private val app: MailXApplication) {
         showSettings = true
         pushNotice = null
         settingsNotice = null
+        newPlainToken = null
         refreshPushSettingsAsync()
         loadUserSettingsAsync()
+        loadTemplatesAsync()
+        loadTokensAsync()
+    }
+
+    fun loadTemplatesAsync() {
+        val o = origin
+        val t = token() ?: return
+        scope.launch {
+            when (val res = app.api.templates(o, t)) {
+                is ApiResult.Ok -> templates = res.value.templates
+                is ApiResult.Err -> Unit
+            }
+        }
+    }
+
+    fun loadTokensAsync() {
+        val o = origin
+        val t = token() ?: return
+        scope.launch {
+            when (val res = app.api.tokens(o, t)) {
+                is ApiResult.Ok -> tokens = res.value.tokens
+                is ApiResult.Err -> Unit
+            }
+        }
+    }
+
+    fun createTokenAsync(name: String) {
+        if (m6Loading) return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            error = "Enter a token name."
+            return
+        }
+        val o = origin
+        val t = token() ?: return
+        m6Loading = true
+        settingsNotice = null
+        error = null
+        scope.launch {
+            when (val res = app.api.createToken(o, t, trimmed)) {
+                is ApiResult.Ok -> {
+                    newPlainToken = res.value.plainToken
+                    settingsNotice = "API token created — copy it now; it will not be shown again."
+                    loadTokensAsync()
+                }
+                is ApiResult.Err -> error = res.message
+            }
+            m6Loading = false
+        }
+    }
+
+    fun revokeTokenAsync(id: String) {
+        if (m6Loading) return
+        val o = origin
+        val t = token() ?: return
+        m6Loading = true
+        settingsNotice = null
+        error = null
+        scope.launch {
+            when (val res = app.api.revokeToken(o, t, id)) {
+                is ApiResult.Ok -> {
+                    settingsNotice = "API token revoked."
+                    loadTokensAsync()
+                }
+                is ApiResult.Err -> error = res.message
+            }
+            m6Loading = false
+        }
+    }
+
+    fun createTemplateAsync(name: String, subject: String, body: String) {
+        if (m6Loading) return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            error = "Enter a template name."
+            return
+        }
+        val o = origin
+        val t = token() ?: return
+        m6Loading = true
+        settingsNotice = null
+        error = null
+        scope.launch {
+            when (
+                val res = app.api.createTemplate(
+                    o,
+                    t,
+                    CreateTemplateRequest(
+                        name = trimmed,
+                        subject = subject.ifBlank { null },
+                        body = body.ifBlank { null },
+                    ),
+                )
+            ) {
+                is ApiResult.Ok -> {
+                    settingsNotice = "Template saved."
+                    loadTemplatesAsync()
+                }
+                is ApiResult.Err -> error = res.message
+            }
+            m6Loading = false
+        }
+    }
+
+    fun deleteTemplateAsync(id: String) {
+        if (m6Loading) return
+        val o = origin
+        val t = token() ?: return
+        m6Loading = true
+        settingsNotice = null
+        error = null
+        scope.launch {
+            when (val res = app.api.deleteTemplate(o, t, id)) {
+                is ApiResult.Ok -> {
+                    settingsNotice = "Template deleted."
+                    loadTemplatesAsync()
+                }
+                is ApiResult.Err -> error = res.message
+            }
+            m6Loading = false
+        }
+    }
+
+    fun snoozeSelectedAsync(minutes: Int) {
+        val detail = selectedMessage ?: return
+        val o = origin
+        val t = token() ?: return
+        error = null
+        scope.launch {
+            when (val res = app.api.snoozeMessage(o, t, detail.id, minutes)) {
+                is ApiResult.Ok -> {
+                    closeMessage()
+                    messages = messages.filterNot { it.id == detail.id }
+                    searchResults = searchResults.filterNot { it.id == detail.id }
+                    sentNotice = "Message snoozed until ${res.value.snoozeUntil.take(16).replace('T', ' ')} UTC."
+                    loadFolders()
+                    delay(4500)
+                    sentNotice = null
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    fun postSettingsNotice(message: String) {
+        settingsNotice = message
+        scope.launch {
+            delay(3000)
+            if (settingsNotice == message) settingsNotice = null
+        }
+    }
+
+    fun exportDataAsync(context: Context) {
+        val o = origin
+        val t = token() ?: return
+        settingsNotice = null
+        error = null
+        scope.launch {
+            when (val res = app.api.exportData(o, t)) {
+                is ApiResult.Ok -> {
+                    val json = ApiJson.encodeToString(ExportDataDto.serializer(), res.value)
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "MailX export")
+                        putExtra(Intent.EXTRA_TEXT, json)
+                    }
+                    context.startActivity(Intent.createChooser(share, "Share MailX export"))
+                    settingsNotice = "Export ready to share."
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
     }
 
     fun loadUserSettingsAsync() {
@@ -868,6 +1056,9 @@ class MailXController(private val app: MailXApplication) {
         userSettings = null
         settingsNotice = null
         contactSuggestions = emptyList()
+        templates = emptyList()
+        tokens = emptyList()
+        newPlainToken = null
         app.prefs.saveActiveAccountId(null)
         folders = emptyList()
         selectedFolderId = null

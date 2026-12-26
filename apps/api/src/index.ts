@@ -6,6 +6,7 @@ import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { ImapflowGateway } from './mail/gateway.ts'
 import { PushNotifier } from './mail/push.ts'
+import { SnoozeEngine } from './mail/snooze.ts'
 import { SyncEngine } from './mail/sync.ts'
 
 const config = loadConfig()
@@ -38,6 +39,16 @@ const engine = new SyncEngine({
   },
 })
 
+const snoozeEngine = new SnoozeEngine({
+  db,
+  gateway,
+  log: (fields, message) => {
+    if (logApp) logApp.log.info(fields, message)
+  },
+  onRestored: (accountId) => {
+    void engine.syncAccount(accountId).catch(() => undefined)
+  },
+})
 const app = buildApp({ config, db, gateway, engine, notifier })
 logApp = app
 
@@ -48,6 +59,7 @@ async function shutdown(signal: string): Promise<void> {
   app.log.info({ signal }, 'shutting down')
   try {
     engine.stop()
+    snoozeEngine.stop()
     await app.close()
     db.close()
   } finally {
@@ -63,6 +75,7 @@ try {
   app.log.info({ dataDir: config.dataDir, publicUrl: config.publicUrl }, 'mailx api ready')
   if (process.env.MAILX_SYNC_ENABLED !== 'false') {
     engine.start(config.syncIntervalMs)
+    snoozeEngine.start(60_000)
   }
 } catch (err) {
   app.log.error({ err }, 'failed to start mailx api')

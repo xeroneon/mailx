@@ -160,4 +160,42 @@ export const SCHEMA_SQL: string[] = [
     theme TEXT NOT NULL DEFAULT 'system',
     updated_at INTEGER NOT NULL
   )`,
+  // M6: personal API tokens (hashed), reusable message templates and snooze
+  // jobs restored by the background snooze sweeper.
+  `CREATE TABLE IF NOT EXISTS api_tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id)`,
+  `CREATE TABLE IF NOT EXISTS templates (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    subject TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_templates_user ON templates(user_id, name)`,
+  `CREATE TABLE IF NOT EXISTS snoozes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL,
+    rfc_message_id TEXT NOT NULL,
+    return_path TEXT NOT NULL DEFAULT 'INBOX',
+    snooze_until INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    done_at INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_snoozes_due ON snoozes(done_at, snooze_until)`,
+  `CREATE INDEX IF NOT EXISTS idx_snoozes_user ON snoozes(user_id, done_at)`,
 ]

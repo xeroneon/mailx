@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 
-export const MAILX_VERSION = '0.1.0'
+export const MAILX_VERSION = '2.0.0'
 export const DEFAULT_SESSION_TTL_DAYS = 30
 
 export type ApiConfig = {

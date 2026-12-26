@@ -43,7 +43,7 @@ describe('health', () => {
     makeApp()
     const res = await app.inject({ method: 'GET', url: '/api/v1/health' })
     expect(res.statusCode).toBe(200)
-    expect(res.json()).toEqual({ ok: true, data: { name: 'mailx', version: '0.1.0', status: 'ok' } })
+    expect(res.json()).toEqual({ ok: true, data: { name: 'mailx', version: '2.0.0', status: 'ok' } })
   })
 })
 

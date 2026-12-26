@@ -370,6 +370,127 @@ export type UpdateSettingsInput = z.infer<typeof updateSettingsRequestSchema>
 export type Contact = z.infer<typeof contactSchema>
 export type ContactsData = z.infer<typeof contactsResponseSchema>['data']
 
+// ── M6: API tokens, templates, snooze, export/import ─────────────────────────
+export const apiTokenSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  prefix: z.string(),
+  createdAt: isoTimestampSchema,
+  lastUsedAt: isoTimestampSchema.nullable(),
+  revokedAt: isoTimestampSchema.nullable(),
+})
+
+export const apiTokensResponseSchema = okEnvelope(
+  z.object({ tokens: z.array(apiTokenSchema) }),
+)
+
+export const createApiTokenRequestSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+})
+
+export const createApiTokenResponseSchema = okEnvelope(
+  z.object({ token: apiTokenSchema, plainToken: z.string() }),
+)
+
+export const revokeApiTokenResponseSchema = okEnvelope(
+  z.object({ revoked: z.literal(true) }),
+)
+
+export const templateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  subject: z.string(),
+  body: z.string(),
+  createdAt: isoTimestampSchema,
+  updatedAt: isoTimestampSchema,
+})
+
+export const templatesResponseSchema = okEnvelope(
+  z.object({ templates: z.array(templateSchema) }),
+)
+
+export const templateResponseSchema = okEnvelope(z.object({ template: templateSchema }))
+
+export const createTemplateRequestSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  subject: z.string().max(500).optional(),
+  body: z.string().max(20_000).optional(),
+})
+
+export const updateTemplateRequestSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    subject: z.string().max(500).optional(),
+    body: z.string().max(20_000).optional(),
+  })
+  .refine((value) => value.name !== undefined || value.subject !== undefined || value.body !== undefined, {
+    message: 'Provide name, subject or body.',
+  })
+
+export const deleteTemplateResponseSchema = okEnvelope(
+  z.object({ deleted: z.literal(true) }),
+)
+
+export const snoozeMessageRequestSchema = z.object({
+  minutes: z.number().int().min(1).max(43_200),
+})
+
+export const snoozeMessageResponseSchema = okEnvelope(
+  z.object({ snoozed: z.literal(true), snoozeUntil: isoTimestampSchema }),
+)
+
+export const snoozesResponseSchema = okEnvelope(
+  z.object({
+    snoozes: z.array(
+      z.object({
+        id: z.string(),
+        rfcMessageId: z.string(),
+        returnPath: z.string(),
+        snoozeUntil: isoTimestampSchema,
+      }),
+    ),
+  }),
+)
+
+export const exportDataResponseSchema = okEnvelope(
+  z.object({
+    exportedAt: isoTimestampSchema,
+    settings: userSettingsSchema,
+    templates: z.array(
+      z.object({ name: z.string(), subject: z.string(), body: z.string() }),
+    ),
+  }),
+)
+
+export const importDataRequestSchema = z.object({
+  settings: updateSettingsRequestSchema.optional(),
+  templates: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(120),
+        subject: z.string().max(500).optional(),
+        body: z.string().max(20_000).optional(),
+      }),
+    )
+    .max(100)
+    .optional(),
+})
+
+export const importDataResponseSchema = okEnvelope(
+  z.object({
+    settingsUpdated: z.boolean(),
+    templatesImported: z.number().int().nonnegative(),
+  }),
+)
+
+export type ApiToken = z.infer<typeof apiTokenSchema>
+export type Template = z.infer<typeof templateSchema>
+export type CreateTemplateInput = z.infer<typeof createTemplateRequestSchema>
+export type UpdateTemplateInput = z.infer<typeof updateTemplateRequestSchema>
+export type SnoozeMessageInput = z.infer<typeof snoozeMessageRequestSchema>
+export type ExportData = z.infer<typeof exportDataResponseSchema>['data']
+export type ImportDataInput = z.infer<typeof importDataRequestSchema>
+
 export const threadResponseSchema = okEnvelope(
   z.object({ items: z.array(messageSummarySchema) }),
 )

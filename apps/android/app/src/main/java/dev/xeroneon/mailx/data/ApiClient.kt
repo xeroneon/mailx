@@ -256,6 +256,71 @@ class ApiClient(
         )
     }
 
+    suspend fun tokens(origin: String, token: String): ApiResult<TokensData> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/tokens", token), TokensData.serializer())
+        }
+
+    suspend fun createToken(origin: String, token: String, name: String): ApiResult<CreateTokenData> =
+        withContext(Dispatchers.IO) {
+            val body = json.encodeToString(CreateTokenRequest.serializer(), CreateTokenRequest(name.trim()))
+            executeData(postJson(origin, "/api/v1/tokens", token, body), CreateTokenData.serializer())
+        }
+
+    suspend fun revokeToken(origin: String, token: String, id: String): ApiResult<RevokeTokenResult> =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("$origin/api/v1/tokens/$id")
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer $token")
+                .delete()
+                .build()
+            executeData(request, RevokeTokenResult.serializer())
+        }
+
+    suspend fun templates(origin: String, token: String): ApiResult<TemplatesData> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/templates", token), TemplatesData.serializer())
+        }
+
+    suspend fun createTemplate(
+        origin: String,
+        token: String,
+        request: CreateTemplateRequest,
+    ): ApiResult<TemplateData> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(CreateTemplateRequest.serializer(), request)
+        executeData(postJson(origin, "/api/v1/templates", token, body), TemplateData.serializer())
+    }
+
+    suspend fun deleteTemplate(origin: String, token: String, id: String): ApiResult<DeleteTemplateResult> =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("$origin/api/v1/templates/$id")
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer $token")
+                .delete()
+                .build()
+            executeData(request, DeleteTemplateResult.serializer())
+        }
+
+    suspend fun snoozeMessage(
+        origin: String,
+        token: String,
+        id: String,
+        minutes: Int,
+    ): ApiResult<SnoozeResult> = withContext(Dispatchers.IO) {
+        val body = json.encodeToString(SnoozeRequest.serializer(), SnoozeRequest(minutes))
+        executeData(
+            postJson(origin, "/api/v1/messages/$id/snooze", token, body),
+            SnoozeResult.serializer(),
+        )
+    }
+
+    suspend fun exportData(origin: String, token: String): ApiResult<ExportDataDto> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/export", token), ExportDataDto.serializer())
+        }
+
     suspend fun deleteMessage(origin: String, token: String, id: String): ApiResult<DeleteResult> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()

@@ -45,3 +45,8 @@ export function hashToken(token: string): string {
 export function newSessionToken(): string {
   return `mxs_${randomBytes(32).toString('base64url')}`
 }
+
+/** Personal API token for programmatic access (M6); shown once at creation. */
+export function newApiToken(): string {
+  return `mxp_${randomBytes(32).toString('base64url')}`
+}

@@ -8,27 +8,38 @@ import {
   apiBulkMessages,
   apiConnectAccount,
   apiContacts,
+  apiCreateTemplate,
+  apiCreateToken,
   apiDeleteDraft,
   apiDeleteMessage,
+  apiDeleteTemplate,
+  apiExportData,
   apiFolders,
+  apiImportData,
   apiLogout,
   apiMarkRead,
   apiMessage,
   apiMessages,
   apiMoveMessage,
   apiPushSettings,
+  apiRevokeToken,
   apiSaveDraft,
   apiSearch,
   apiSendMessage,
   apiSettings,
+  apiSnoozeMessage,
   apiSyncAccount,
+  apiTemplates,
   apiTestPush,
   apiThread,
+  apiTokens,
   apiUpdateFlags,
   apiUpdatePushSettings,
   apiUpdateSettings,
+  type ApiTokenDto,
   type ContactSuggestion,
   type MailXSettings,
+  type TemplateDto,
   type BulkAction,
   attachmentUrl,
 } from '~/lib/api'
@@ -351,6 +362,11 @@ function MailWorkspace({
   }>({ signature: '', theme: 'system' })
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null)
   const [settingsBusy, setSettingsBusy] = useState(false)
+  const [newTokenName, setNewTokenName] = useState('')
+  const [newPlainToken, setNewPlainToken] = useState<string | null>(null)
+  const [templateName, setTemplateName] = useState('')
+  const [templateSubject, setTemplateSubject] = useState('')
+  const [templateBody, setTemplateBody] = useState('')
   const [cursorIndex, setCursorIndex] = useState(-1)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [online, setOnline] = useState(() =>
@@ -364,6 +380,17 @@ function MailWorkspace({
     queryKey: ['settings'],
     queryFn: apiSettings,
   })
+  const templatesQuery = useQuery({
+    queryKey: ['templates'],
+    queryFn: apiTemplates,
+  })
+  const tokensQuery = useQuery({
+    queryKey: ['tokens'],
+    queryFn: apiTokens,
+    enabled: showSettings,
+  })
+  const templates = templatesQuery.data?.templates ?? []
+  const apiTokensList = tokensQuery.data?.tokens ?? []
   const userSettings = settingsQuery.data?.settings ?? { signature: '', theme: 'system' as const }
   useEffect(() => {
     if (settingsQuery.data?.settings) {
@@ -715,12 +742,173 @@ function MailWorkspace({
     })
   }
 
+  async function handleSnooze(current: MessageDetail, minutes: number) {
+    setActionError(null)
+    try {
+      const result = await apiSnoozeMessage(current.id, minutes)
+      setMessageId(null)
+      setSentNotice(
+        `Message snoozed until ${new Date(result.snoozeUntil).toLocaleString(undefined, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        })}.`,
+      )
+      window.setTimeout(() => setSentNotice(null), 4500)
+      void queryClient.invalidateQueries({ queryKey: ['messages'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['messages'] })
+        void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      }, 2500)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not snooze the message.')
+    }
+  }
+
+  async function createApiToken() {
+    const name = newTokenName.trim()
+    if (!name) {
+      setSettingsNotice('Enter a token name.')
+      return
+    }
+    setSettingsBusy(true)
+    setSettingsNotice(null)
+    try {
+      const result = await apiCreateToken(name)
+      setNewPlainToken(result.plainToken)
+      setNewTokenName('')
+      await queryClient.invalidateQueries({ queryKey: ['tokens'] })
+      setSettingsNotice('API token created — copy it now; it will not be shown again.')
+    } catch (err) {
+      setSettingsNotice(err instanceof Error ? err.message : 'Could not create the token.')
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  async function revokeApiToken(id: string) {
+    setSettingsBusy(true)
+    setSettingsNotice(null)
+    try {
+      await apiRevokeToken(id)
+      await queryClient.invalidateQueries({ queryKey: ['tokens'] })
+      setSettingsNotice('API token revoked.')
+    } catch (err) {
+      setSettingsNotice(err instanceof Error ? err.message : 'Could not revoke the token.')
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  async function createTemplate() {
+    const name = templateName.trim()
+    if (!name) {
+      setSettingsNotice('Enter a template name.')
+      return
+    }
+    setSettingsBusy(true)
+    setSettingsNotice(null)
+    try {
+      await apiCreateTemplate({
+        name,
+        subject: templateSubject,
+        body: templateBody,
+      })
+      setTemplateName('')
+      setTemplateSubject('')
+      setTemplateBody('')
+      await queryClient.invalidateQueries({ queryKey: ['templates'] })
+      setSettingsNotice('Template saved.')
+    } catch (err) {
+      setSettingsNotice(err instanceof Error ? err.message : 'Could not save the template.')
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  async function deleteTemplate(id: string) {
+    setSettingsBusy(true)
+    setSettingsNotice(null)
+    try {
+      await apiDeleteTemplate(id)
+      await queryClient.invalidateQueries({ queryKey: ['templates'] })
+      setSettingsNotice('Template deleted.')
+    } catch (err) {
+      setSettingsNotice(err instanceof Error ? err.message : 'Could not delete the template.')
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  function useTemplate(template: TemplateDto) {
+    const sig = userSettings.signature.trim()
+    setShowSettings(false)
+    setComposer({
+      title: 'Compose',
+      to: '',
+      cc: '',
+      subject: template.subject,
+      text: sig ? `${template.body}\n\n${sig}` : template.body,
+      inReplyTo: null,
+      draftMessageId: null,
+    })
+  }
+
+  async function exportData() {
+    setSettingsNotice(null)
+    try {
+      const data = await apiExportData()
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `mailx-export-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      setSettingsNotice('Settings and templates exported.')
+    } catch (err) {
+      setSettingsNotice(err instanceof Error ? err.message : 'Could not export data.')
+    }
+  }
+
+  async function importDataFile(file: File) {
+    setSettingsBusy(true)
+    setSettingsNotice(null)
+    try {
+      const text = await file.text()
+      const parsed: unknown = JSON.parse(text)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Import file must be a JSON object.')
+      }
+      const result = await apiImportData(parsed)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['settings'] }),
+        queryClient.invalidateQueries({ queryKey: ['templates'] }),
+      ])
+      setSettingsNotice(
+        `Imported ${result.templatesImported} template${result.templatesImported === 1 ? '' : 's'}${
+          result.settingsUpdated ? ' and updated settings' : ''
+        }.`,
+      )
+    } catch (err) {
+      setSettingsNotice(
+        err instanceof Error ? err.message : 'Could not import data — check the JSON file.',
+      )
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
   function openSettings() {
     setSettingsDraft({
       signature: userSettings.signature,
       theme: userSettings.theme,
     })
     setSettingsNotice(null)
+    setNewPlainToken(null)
     setShowSettings(true)
   }
 
@@ -1286,6 +1474,24 @@ function MailWorkspace({
                     </option>
                   ))}
               </select>
+              {folders.find((folder) => folder.id === detail.folderId)?.role !== 'snooze' ? (
+                <select
+                  className="mx-btn mx-btn-ghost mx-btn-tiny mx-move-select"
+                  value=""
+                  aria-label="Snooze message"
+                  onChange={(event) => {
+                    const minutes = Number(event.target.value)
+                    event.target.value = ''
+                    if (minutes > 0) void handleSnooze(detail, minutes)
+                  }}
+                >
+                  <option value="">Snooze…</option>
+                  <option value="60">1 hour</option>
+                  <option value="240">4 hours</option>
+                  <option value="1440">Tomorrow (24h)</option>
+                  <option value="10080">1 week</option>
+                </select>
+              ) : null}
               {folders.find((folder) => folder.id === detail.folderId)?.role === 'drafts' ? (
                 <button
                   className="mx-btn mx-btn-ghost mx-btn-tiny"
@@ -1544,6 +1750,174 @@ function MailWorkspace({
                   <option value="light">Light</option>
                 </select>
               </label>
+
+              <div className="mx-settings-section">
+                <h3>Templates</h3>
+                {templates.length === 0 ? (
+                  <p className="mx-meta-line">No templates yet — save one for recurring replies.</p>
+                ) : (
+                  <ul className="mx-settings-list">
+                    {templates.map((template) => (
+                      <li key={template.id}>
+                        <div>
+                          <strong>{template.name}</strong>
+                          {template.subject ? <small>{template.subject}</small> : null}
+                        </div>
+                        <span className="mx-settings-row-actions">
+                          <button
+                            type="button"
+                            className="mx-btn mx-btn-ghost mx-btn-tiny"
+                            onClick={() => useTemplate(template)}
+                            disabled={settingsBusy}
+                          >
+                            Use
+                          </button>
+                          <button
+                            type="button"
+                            className="mx-btn mx-btn-ghost mx-btn-tiny"
+                            onClick={() => void deleteTemplate(template.id)}
+                            disabled={settingsBusy}
+                          >
+                            Delete
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mx-template-grid">
+                  <input
+                    className="mx-input"
+                    placeholder="Template name"
+                    value={templateName}
+                    onChange={(event) => setTemplateName(event.target.value)}
+                    disabled={settingsBusy}
+                  />
+                  <input
+                    className="mx-input"
+                    placeholder="Subject (optional)"
+                    value={templateSubject}
+                    onChange={(event) => setTemplateSubject(event.target.value)}
+                    disabled={settingsBusy}
+                  />
+                </div>
+                <textarea
+                  className="mx-input mx-signature-input"
+                  rows={3}
+                  placeholder="Template body"
+                  value={templateBody}
+                  onChange={(event) => setTemplateBody(event.target.value)}
+                  disabled={settingsBusy}
+                />
+                <button
+                  type="button"
+                  className="mx-btn mx-btn-ghost mx-btn-tiny"
+                  onClick={() => void createTemplate()}
+                  disabled={settingsBusy}
+                >
+                  Save template
+                </button>
+              </div>
+
+              <div className="mx-settings-section">
+                <h3>API tokens</h3>
+                <p className="mx-meta-line">
+                  Bearer tokens for scripts and CLI access (<code>Authorization: Bearer mxp_…</code>).
+                  They inherit your full mailbox access; revoke any you no longer need.
+                </p>
+                {apiTokensList.filter((token) => !token.revokedAt).length === 0 ? (
+                  <p className="mx-meta-line">No active API tokens.</p>
+                ) : (
+                  <ul className="mx-settings-list">
+                    {apiTokensList
+                      .filter((token) => !token.revokedAt)
+                      .map((token: ApiTokenDto) => (
+                        <li key={token.id}>
+                          <div>
+                            <strong>{token.name}</strong>
+                            <small>
+                              {token.prefix}… · created {formatRelative(token.createdAt)}
+                              {token.lastUsedAt ? ` · used ${formatRelative(token.lastUsedAt)}` : ' · never used'}
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            className="mx-btn mx-btn-ghost mx-btn-tiny"
+                            onClick={() => void revokeApiToken(token.id)}
+                            disabled={settingsBusy}
+                          >
+                            Revoke
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+                <div className="mx-token-create">
+                  <input
+                    className="mx-input"
+                    placeholder="Token name (e.g. scripts)"
+                    value={newTokenName}
+                    onChange={(event) => setNewTokenName(event.target.value)}
+                    disabled={settingsBusy}
+                    maxLength={80}
+                  />
+                  <button
+                    type="button"
+                    className="mx-btn mx-btn-ghost mx-btn-tiny"
+                    onClick={() => void createApiToken()}
+                    disabled={settingsBusy}
+                  >
+                    Create token
+                  </button>
+                </div>
+                {newPlainToken ? (
+                  <div className="mx-token-reveal">
+                    <code>{newPlainToken}</code>
+                    <button
+                      type="button"
+                      className="mx-btn mx-btn-ghost mx-btn-tiny"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(newPlainToken)
+                        setSettingsNotice('Token copied to clipboard.')
+                      }}
+                    >
+                      Copy
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="mx-settings-section">
+                <h3>Data</h3>
+                <p className="mx-meta-line">
+                  Export includes settings and templates only — never mailbox passwords, sessions or
+                  API tokens.
+                </p>
+                <div className="mx-settings-row-actions">
+                  <button
+                    type="button"
+                    className="mx-btn mx-btn-ghost mx-btn-tiny"
+                    onClick={() => void exportData()}
+                    disabled={settingsBusy}
+                  >
+                    Export JSON
+                  </button>
+                  <label className="mx-btn mx-btn-ghost mx-btn-tiny mx-file-btn">
+                    Import JSON
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      disabled={settingsBusy}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file) void importDataFile(file)
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
               <p className="mx-meta-line">
                 Keyboard: j/k move · Enter open · c compose · r reply · e archive · / search · Esc back.
               </p>
@@ -1727,6 +2101,12 @@ function ComposerOverlay({
   const [error, setError] = useState<string | null>(null)
   const [activeAddressField, setActiveAddressField] = useState<'to' | 'cc' | null>(null)
   const [contactQuery, setContactQuery] = useState('')
+  const templatesQuery = useQuery({
+    queryKey: ['templates'],
+    queryFn: apiTemplates,
+    enabled: !busy,
+  })
+  const composerTemplates = templatesQuery.data?.templates ?? []
   const contactsQuery = useQuery({
     queryKey: ['contacts', contactQuery],
     queryFn: () => apiContacts(contactQuery, 6),
@@ -1873,6 +2253,34 @@ function ComposerOverlay({
             }
           }}
         >
+          {composerTemplates.length > 0 ? (
+            <div className="mx-composer-template-row">
+              <select
+                className="mx-input mx-template-select"
+                value=""
+                aria-label="Insert template"
+                onChange={(event) => {
+                  const template = composerTemplates.find((item) => item.id === event.target.value)
+                  event.target.value = ''
+                  if (!template) return
+                  if (template.subject) setSubject(template.subject)
+                  const sigTrim = signature.trim()
+                  const base = text.trim() === '' || text.trim() === sigTrim ? '' : text.trimEnd()
+                  const nextBody = sigTrim
+                    ? `${template.body}${template.body.endsWith('\n') ? '' : '\n\n'}${sigTrim}`
+                    : template.body
+                  setText(base ? `${base}\n\n${template.body}` : nextBody)
+                }}
+              >
+                <option value="">Insert template…</option>
+                {composerTemplates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div className="mx-field mx-contact-field">
             <label htmlFor="mx-compose-to">To</label>
             <div className="mx-contact-wrap">
