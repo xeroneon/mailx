@@ -6,9 +6,9 @@ A self-hosted mail client for your **Zoho Mail** mailbox: a fast web app and a
 native Android app, backed by a MailX server that syncs Zoho over IMAP/SMTP
 into a local indexed store. No Big Tech mail UI, no Google push.
 
-**Status: M9 complete — server 2.3.0, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
+**Status: M10 complete — server 2.4.0, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
 Signed APK:
-[`mailx-native-v1.6.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
+[`mailx-native-v1.7.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.7.0)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
 
 ## Features
@@ -38,6 +38,14 @@ Signed APK:
   (UnifiedPush), bounded retries with a failure alert, offline read cache on
   web (service worker) and Android (cached folders/lists/opened bodies +
   offline search), and FTS5 attachment text/filename search.
+- **Power tools (M10):** create custom IMAP folders; filters/rules evaluated on
+  incoming INBOX sync (first match wins: `from`/`subject` contains → move to a
+  folder, Trash, mark read, star; pause/enable/delete); rich-text HTML composer
+  with formatting toolbar and **inline images** (cid attachments, sanitized
+  server-side); **undo-send** (5s window) and **scheduled send** (queued raw
+  MIME, retry/cancel from Settings); mbox/eml archive import (up to 500
+  messages / 10 MB per file into INBOX); **passkeys** (WebAuthn login) and
+  **TOTP 2FA** with one-time recovery codes (Settings → Security).
 - **Security & hardening:** login/signup rate limiting with temporary lockout,
   read-only + expiring personal API tokens, active browser/device session list
   with per-session sign-out, CSP + HSTS + `nosniff`/`DENY` headers, and
@@ -52,8 +60,8 @@ Signed APK:
   installable PWA with an offline shell.
 - **Android:** native Kotlin/Compose (`dev.xeroneon.mailx`, minSdk 26) with
   EncryptedSharedPreferences token storage, per-account switching, signatures,
-  templates, snooze, contacts autocomplete, API token management, UnifiedPush
-  notifications and full Settings/Diagnostics.
+  templates, snooze, contacts autocomplete, API token management, TOTP/recovery
+  code sign-in, UnifiedPush notifications and full Settings/Diagnostics.
 
 ## Self-hosting
 
@@ -99,7 +107,7 @@ be revoked individually.
   forward with the conversation view and a card-based full-screen reader;
   system Back returns from message/drawer/composer; closing the composer
   auto-saves drafts. Signed releases go to
-  Forgejo `xeroneon/mailx-releases`; v1.6.0 is the latest release there.
+  Forgejo `xeroneon/mailx-releases`; v1.7.0 is the latest release there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,

@@ -357,6 +357,73 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
   versionCode 10600, 21/21 JVM), anonymous download verified. Physical-device
   offline/date-picker manual checks remain; web media cache wiring not live-drilled.
 
+## M10 implementation notes (live 2026-12-27, server 2.4.0)
+
+- **Server 2.4.0:** new routes `routes/folders.ts` (`POST /api/v1/folders` creates
+  an IMAP folder), `routes/filters.ts` (CRUD `/api/v1/filters`, first-match rule
+  engine applied to newly synced INBOX mail in `mail/filters.ts`),
+  `routes/scheduled.ts` (list/cancel/retry `/api/v1/scheduled-sends` + worker in
+  `mail/scheduled.ts` delivering stored raw MIME at `scheduledFor`),
+  `routes/import-mail.ts` (`POST /api/v1/import/mail`, parses uploaded mbox/eml
+  via `mail/mbox.ts`, appends to INBOX, max 500 messages / 10 MB), and
+  `routes/mfa.ts` (TOTP setup/enable/disable/status + WebAuthn passkey
+  register/login/list/delete + recovery codes). DB schema extended with
+  `mail_filters`, `scheduled_sends`, `user_totp`, `recovery_codes`,
+  `webauthn_credentials`, `webauthn_challenges`; `messages` gains `body_html`.
+  `POST /messages/send` accepts `html` (sanitized; `cid:` only for inline
+  images), `attachments [{uploadId, contentId}]`, and exactly one of
+  `scheduledAt` / `undoSeconds`. Queued response now echoes `undoSeconds` so
+  clients don't rely on device clocks for undo-point timing.
+- **Web:** rich composer toggle (`contenteditable` + toolbar, inline image
+  upload label, plain-text fallback, scheduling input); Settings sections for
+  Filters (criteria + move/trash/read/star actions, pause/delete), Scheduled
+  sends (cancel pending / retry failed), Security (TOTP setup/confirm/disable +
+  recovery codes, passkey add/remove), and Data → Import mail (.mbox/.eml) next
+  to Import JSON; sidebar `+ New folder` inline form; `mx-undo-notice` banner
+  with Undo on 5s queued sends. No service worker cache version change (v3).
+- **Clock-skew pitfalls (live):** Tower/Egghead system clock runs ~4 minutes
+  ahead of real/Cloudflare time; `ntpd` config only has local clock (no upstream
+  NTP servers). Consequences and handling:
+  (1) TOTP verification widened to ±10 steps (±5 min) with replay protection via
+  `lastUsedStep`; enrollment no longer consumes the step, so first login works
+  immediately. Still recommend adding upstream NTP servers to `/etc/ntp.conf`
+  on Tower (stop-and-ask config write).
+  (2) Undo-send originally failed to show the Undo bar because the web compared
+  `scheduledFor` to device `Date.now()`; fixed by returning `undoSeconds` and
+  scheduling the bar from that relative duration.
+  (3) Scheduled-send server validation compares `scheduledAt` to server `ts`,
+  so scheduling within the 4-minute skew is rejected; fix clock to fully
+  resolve. Live scheduled test used real now+265s (server now+25s) and delivered.
+- **Live verification:** 2FA setup → enable → no-code login 401
+  `two_factor_required` → code login 200 → disable 200 (`totpEnabled=false`,
+  recovery codes 0); filters create/pause/delete; rich send with inline PNG
+  rendered sanitized HTML with `/api/v1/attachments/<id>` URL, no `cid:`/script,
+  image GET 200 `image/png` 68 B; mbox 2-message import imported 2, both in
+  INBOX; undo queued + DELETE cancelled and message absent after window;
+  scheduled send queued and delivered; all `[M10 live]`/`[M10 UI]` test mail,
+  filter, scheduled rows, passkey, and 2FA state cleaned (mfa false,
+  0 passkeys, 0 scheduled test rows). Browser: Settings sections rendered;
+  passkey registered with CDP virtual authenticator, login with passkey
+  succeeded, `lastUsedAt` updated, passkey removed; undo bar showed
+  “Sending … Undo” and Undo produced “Send cancelled — message was not
+  delivered.”
+- **Tests:** `pnpm check` green; TS 107 total — api 66 (incl 5 M10 + 8
+  `m10.test.ts`), contract 16, core 16, db 5, web 4. Android JVM 22/22
+  (`ApiModelsTest` 9 incl M10 2FA fields).
+- **Android v1.7.0** (`android-v1.7.0`, release id 193, asset 173, 8,325,574 B,
+  SHA-256 `eb4ca687fbbb81b7e7fdd50242e08be8965333af67761154d38feb8fa7addeed`,
+  versionCode 10700, 22/22 JVM, cert unchanged) — TOTP/recovery-code login fields
+  + `ApiResult.Err.code` handling for `two_factor_required`. Remaining Android
+  M10 power UI (folders/filters/rich compose/scheduled/import/passkey login) is
+  optional mobile parity follow-up; server APIs are live.
+- **Signing pitfall:** `~/.secrets/xeroneon-mailx-android-signing.env` has no
+  `export` lines; use `set -a; source …; set +a` before Gradle or you silently
+  get an unsigned APK.
+- **Release-repo pitfall:** Forgejo upload must target `xeroneon/mailx-releases`
+  (origin repo is `xeroneon/mailx`; accidentally posting there created release
+  192, deleted before publishing 193 in the releases repo). Asset anonymous
+  download verified 200 with matching SHA.
+
 ## First-run / clean-slate bootstrap (if ever rebuilding)
 
 1. Start the container with a fresh `/data` and `MAILX_ALLOW_SIGNUP=true`.
