@@ -121,7 +121,13 @@ export const apiThread = (messageId: string) =>
 
 export type SendMessageResult =
   | { sent: true; savedToSent: boolean }
-  | { sent: false; scheduled: true; scheduledId: string; scheduledFor: string }
+  | {
+      sent: false
+      scheduled: true
+      scheduledId: string
+      scheduledFor: string
+      undoSeconds?: number
+    }
 
 export const apiSendMessage = (input: SendMessageInput) =>
   apiRequest<SendMessageResult>('/api/v1/messages/send', {

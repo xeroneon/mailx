@@ -274,6 +274,8 @@ export const sendMessageResponseSchema = okEnvelope(
       scheduled: z.literal(true),
       scheduledId: z.string(),
       scheduledFor: isoTimestampSchema,
+      /** Present for undo-send; lets clients avoid trusting skewed device clocks. */
+      undoSeconds: z.number().int().min(1).max(300).optional(),
     }),
   ]),
 )

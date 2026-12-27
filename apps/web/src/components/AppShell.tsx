@@ -1168,16 +1168,15 @@ function MailWorkspace({
       await handleSent()
       return
     }
-    const wait = Math.max(0, Date.parse(result.scheduledFor) - Date.now())
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
-    if (wait <= 15_000) {
+    const undoMs = result.undoSeconds ? result.undoSeconds * 1000 : null
+    if (undoMs !== null) {
       setUndoSend({ id: result.scheduledId, subject: subject || '(no subject)' })
       setSentNotice(null)
       undoTimerRef.current = window.setTimeout(() => {
         setUndoSend(null)
         refreshMailboxSoon()
         void queryClient.invalidateQueries({ queryKey: ['scheduled-sends'] })
-      }, wait + 1200)
+      }, undoMs + 1200)
     } else {
       setSentNotice(
         `Message scheduled for ${new Date(result.scheduledFor).toLocaleString(undefined, {

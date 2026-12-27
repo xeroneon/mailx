@@ -532,7 +532,13 @@ describe('M10 undo-send + scheduled send', () => {
     expect(undo.json().data.sent).toBe(false)
     expect(undo.json().data.scheduled).toBe(true)
     const undoId = undo.json().data.scheduledId as string
-    expect(undo.json().data.scheduledFor).toBe(new Date(nowMs + 5000).toISOString())
+    expect(undo.json().data).toEqual({
+      sent: false,
+      scheduled: true,
+      scheduledId: expect.any(String),
+      scheduledFor: new Date(nowMs + 5000).toISOString(),
+      undoSeconds: 5,
+    })
     const list1 = await schedApp.inject({
       method: 'GET',
       url: '/api/v1/scheduled-sends',

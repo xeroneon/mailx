@@ -811,6 +811,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
           scheduled: true as const,
           scheduledId: queued.id,
           scheduledFor: new Date(queued.scheduledFor).toISOString(),
+          ...(body.undoSeconds !== undefined ? { undoSeconds: body.undoSeconds } : {}),
         },
       })
     }
