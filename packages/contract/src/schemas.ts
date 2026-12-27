@@ -21,6 +21,7 @@ export const ERROR_CODES = {
   forbidden: 'forbidden',
   conflict: 'conflict',
   upstreamError: 'upstream_error',
+  rateLimited: 'rate_limited',
   internal: 'internal_error',
 } as const
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES]
@@ -46,6 +47,8 @@ export const healthDataSchema = z.object({
   name: z.literal('mailx'),
   version: z.string(),
   status: z.literal('ok'),
+  /** Server clock (M8) — lets clients/watchdogs compare against lastSyncAt without clock skew. */
+  time: isoTimestampSchema,
 })
 export const healthResponseSchema = okEnvelope(healthDataSchema)
 
@@ -101,6 +104,13 @@ export const meDataSchema = z.object({
 export const meResponseSchema = okEnvelope(meDataSchema)
 
 export const logoutResponseSchema = okEnvelope(z.object({ revoked: z.literal(true) }))
+
+export const sessionListEntrySchema = sessionInfoSchema.extend({
+  current: z.boolean(),
+})
+export const sessionsResponseSchema = okEnvelope(
+  z.object({ sessions: z.array(sessionListEntrySchema) }),
+)
 
 // ── Mail: addresses & messages ───────────────────────────────────────────────
 export const addressSchema = z.object({
@@ -400,12 +410,16 @@ export type Contact = z.infer<typeof contactSchema>
 export type ContactsData = z.infer<typeof contactsResponseSchema>['data']
 
 // ── M6: API tokens, templates, snooze, export/import ─────────────────────────
+export const apiTokenScopeSchema = z.enum(['full', 'read_only'])
+
 export const apiTokenSchema = z.object({
   id: z.string(),
   name: z.string(),
   prefix: z.string(),
+  scope: apiTokenScopeSchema,
   createdAt: isoTimestampSchema,
   lastUsedAt: isoTimestampSchema.nullable(),
+  expiresAt: isoTimestampSchema.nullable(),
   revokedAt: isoTimestampSchema.nullable(),
 })
 
@@ -415,6 +429,8 @@ export const apiTokensResponseSchema = okEnvelope(
 
 export const createApiTokenRequestSchema = z.object({
   name: z.string().trim().min(1).max(80),
+  scope: apiTokenScopeSchema.optional(),
+  expiresInDays: z.number().int().min(1).max(365).optional(),
 })
 
 export const createApiTokenResponseSchema = okEnvelope(

@@ -29,6 +29,7 @@ import dev.xeroneon.mailx.data.UpdateTemplateRequest
 import dev.xeroneon.mailx.data.MeData
 import dev.xeroneon.mailx.data.MessageDetailDto
 import dev.xeroneon.mailx.data.MessageSummaryDto
+import dev.xeroneon.mailx.data.SessionEntryDto
 import dev.xeroneon.mailx.data.PushSettingsDto
 import dev.xeroneon.mailx.data.SaveDraftRequest
 import dev.xeroneon.mailx.data.SendMessageRequest
@@ -94,6 +95,8 @@ class MailXController(private val app: MailXApplication) {
     var tokens by mutableStateOf<List<ApiTokenDto>>(emptyList())
         private set
     var newPlainToken by mutableStateOf<String?>(null)
+        private set
+    var sessions by mutableStateOf<List<SessionEntryDto>>(emptyList())
         private set
     var m6Loading by mutableStateOf(false)
         private set
@@ -521,6 +524,37 @@ class MailXController(private val app: MailXApplication) {
         loadUserSettingsAsync()
         loadTemplatesAsync()
         loadTokensAsync()
+        loadSessionsAsync()
+    }
+
+    fun loadSessionsAsync() {
+        val o = origin
+        val t = token() ?: return
+        scope.launch {
+            when (val res = app.api.sessions(o, t)) {
+                is ApiResult.Ok -> sessions = res.value.sessions
+                is ApiResult.Err -> Unit
+            }
+        }
+    }
+
+    fun revokeSessionAsync(id: String) {
+        if (m6Loading) return
+        val o = origin
+        val t = token() ?: return
+        m6Loading = true
+        settingsNotice = null
+        error = null
+        scope.launch {
+            when (val res = app.api.revokeSession(o, t, id)) {
+                is ApiResult.Ok -> {
+                    settingsNotice = "Session signed out."
+                    loadSessionsAsync()
+                }
+                is ApiResult.Err -> error = res.message
+            }
+            m6Loading = false
+        }
     }
 
     fun loadTemplatesAsync() {
@@ -545,7 +579,11 @@ class MailXController(private val app: MailXApplication) {
         }
     }
 
-    fun createTokenAsync(name: String) {
+    fun createTokenAsync(
+        name: String,
+        tokenScope: String = "full",
+        expiresInDays: Int? = null,
+    ) {
         if (m6Loading) return
         val trimmed = name.trim()
         if (trimmed.isEmpty()) {
@@ -558,7 +596,7 @@ class MailXController(private val app: MailXApplication) {
         settingsNotice = null
         error = null
         scope.launch {
-            when (val res = app.api.createToken(o, t, trimmed)) {
+            when (val res = app.api.createToken(o, t, trimmed, tokenScope, expiresInDays)) {
                 is ApiResult.Ok -> {
                     newPlainToken = res.value.plainToken
                     settingsNotice = "API token created — copy it now; it will not be shown again."
@@ -1232,6 +1270,7 @@ class MailXController(private val app: MailXApplication) {
         contactSuggestions = emptyList()
         templates = emptyList()
         tokens = emptyList()
+        sessions = emptyList()
         newPlainToken = null
         app.prefs.saveActiveAccountId(null)
         folders = emptyList()

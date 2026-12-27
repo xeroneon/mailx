@@ -129,4 +129,28 @@ class ApiModelsTest {
         )
         assertEquals(2, importResult.templatesImported)
     }
+
+    @Test
+    fun m8TokenScopeExpiryAndSessionsModels() {
+        val tokens = ApiJson.decodeFromString(
+            TokensData.serializer(),
+            """{"tokens":[{"id":"tok_1","name":"Script","prefix":"mxp_abc","scope":"read_only","createdAt":"2026-12-28T18:00:00.000Z","lastUsedAt":null,"expiresAt":"2027-01-27T18:00:00.000Z","revokedAt":null}]}""",
+        )
+        assertEquals("read_only", tokens.tokens.single().scope)
+        assertEquals("2027-01-27T18:00:00.000Z", tokens.tokens.single().expiresAt)
+
+        val request = ApiJson.encodeToString(
+            CreateTokenRequest.serializer(),
+            CreateTokenRequest("Script", "read_only", 30),
+        )
+        assertTrue(request, request.contains("\"scope\":\"read_only\""))
+        assertTrue(request, request.contains("\"expiresInDays\":30"))
+
+        val sessions = ApiJson.decodeFromString(
+            SessionsData.serializer(),
+            """{"sessions":[{"id":"ses_1","kind":"device","deviceName":"Pixel 9","createdAt":"2026-12-28T18:00:00.000Z","lastUsedAt":"2026-12-28T18:05:00.000Z","expiresAt":"2027-01-27T18:00:00.000Z","current":false}]}""",
+        )
+        assertEquals("Pixel 9", sessions.sessions.single().deviceName)
+        assertEquals(false, sessions.sessions.single().current)
+    }
 }

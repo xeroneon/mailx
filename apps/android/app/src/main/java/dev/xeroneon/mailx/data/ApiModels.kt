@@ -342,8 +342,10 @@ data class ApiTokenDto(
     val id: String,
     val name: String = "",
     val prefix: String = "",
+    val scope: String = "full",
     val createdAt: String = "",
     val lastUsedAt: String? = null,
+    val expiresAt: String? = null,
     val revokedAt: String? = null,
 )
 
@@ -351,7 +353,11 @@ data class ApiTokenDto(
 data class TokensData(val tokens: List<ApiTokenDto> = emptyList())
 
 @Serializable
-data class CreateTokenRequest(val name: String)
+data class CreateTokenRequest(
+    val name: String,
+    val scope: String? = null,
+    val expiresInDays: Int? = null,
+)
 
 @Serializable
 data class CreateTokenData(
@@ -361,6 +367,23 @@ data class CreateTokenData(
 
 @Serializable
 data class RevokeTokenResult(val revoked: Boolean = true)
+
+@Serializable
+data class SessionEntryDto(
+    val id: String,
+    val kind: String = "browser",
+    val deviceName: String? = null,
+    val createdAt: String = "",
+    val lastUsedAt: String = "",
+    val expiresAt: String = "",
+    val current: Boolean = false,
+)
+
+@Serializable
+data class SessionsData(val sessions: List<SessionEntryDto> = emptyList())
+
+@Serializable
+data class RevokeSessionResult(val revoked: Boolean = true)
 
 @Serializable
 data class TemplateDto(

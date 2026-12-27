@@ -19,6 +19,8 @@ export function bootstrap(db: Db): void {
   ensureColumn(db, 'accounts', 'last_sync_at', 'INTEGER')
   ensureColumn(db, 'accounts', 'last_sync_error', 'TEXT')
   ensureColumn(db, 'attachments', 'stored_path', 'TEXT')
+  ensureColumn(db, 'api_tokens', 'scope', "TEXT NOT NULL DEFAULT 'full'")
+  ensureColumn(db, 'api_tokens', 'expires_at', 'INTEGER')
 }
 
 /** Additive column migration helper for databases created by earlier milestones. */

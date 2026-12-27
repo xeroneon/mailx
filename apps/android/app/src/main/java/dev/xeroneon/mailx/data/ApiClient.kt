@@ -265,9 +265,18 @@ class ApiClient(
             executeData(get(origin, "/api/v1/tokens", token), TokensData.serializer())
         }
 
-    suspend fun createToken(origin: String, token: String, name: String): ApiResult<CreateTokenData> =
+    suspend fun createToken(
+        origin: String,
+        token: String,
+        name: String,
+        scope: String? = null,
+        expiresInDays: Int? = null,
+    ): ApiResult<CreateTokenData> =
         withContext(Dispatchers.IO) {
-            val body = json.encodeToString(CreateTokenRequest.serializer(), CreateTokenRequest(name.trim()))
+            val body = json.encodeToString(
+                CreateTokenRequest.serializer(),
+                CreateTokenRequest(name.trim(), scope, expiresInDays),
+            )
             executeData(postJson(origin, "/api/v1/tokens", token, body), CreateTokenData.serializer())
         }
 
@@ -280,6 +289,22 @@ class ApiClient(
                 .delete()
                 .build()
             executeData(request, RevokeTokenResult.serializer())
+        }
+
+    suspend fun sessions(origin: String, token: String): ApiResult<SessionsData> =
+        withContext(Dispatchers.IO) {
+            executeData(get(origin, "/api/v1/auth/sessions", token), SessionsData.serializer())
+        }
+
+    suspend fun revokeSession(origin: String, token: String, id: String): ApiResult<RevokeSessionResult> =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("$origin/api/v1/auth/sessions/$id")
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer $token")
+                .delete()
+                .build()
+            executeData(request, RevokeSessionResult.serializer())
         }
 
     suspend fun templates(origin: String, token: String): ApiResult<TemplatesData> =

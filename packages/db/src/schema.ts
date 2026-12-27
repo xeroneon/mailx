@@ -168,8 +168,10 @@ export const SCHEMA_SQL: string[] = [
     name TEXT NOT NULL,
     prefix TEXT NOT NULL,
     token_hash TEXT NOT NULL UNIQUE,
+    scope TEXT NOT NULL DEFAULT 'full',
     created_at INTEGER NOT NULL,
     last_used_at INTEGER,
+    expires_at INTEGER,
     revoked_at INTEGER
   )`,
   `CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id)`,

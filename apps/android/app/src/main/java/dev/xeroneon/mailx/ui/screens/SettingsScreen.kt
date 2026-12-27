@@ -77,6 +77,8 @@ fun SettingsScreen(controller: MailXController) {
     var templateBody by remember { mutableStateOf("") }
     var editingTemplateId by remember { mutableStateOf<String?>(null) }
     var tokenName by remember { mutableStateOf("") }
+    var tokenScope by remember { mutableStateOf("full") }
+    var tokenExpiryDays by remember { mutableStateOf<Int?>(null) }
     val importPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -384,7 +386,7 @@ fun SettingsScreen(controller: MailXController) {
 
             SettingsCard(title = "API tokens") {
                 Text(
-                    "Bearer tokens for scripts and CLI access (Authorization: Bearer mxp_…). They inherit full mailbox access.",
+                    "Bearer tokens for scripts and CLI access. Full-access tokens inherit mailbox write access; prefer read-only + an expiry for scripts.",
                     color = colors.textSubtle,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
@@ -401,7 +403,9 @@ fun SettingsScreen(controller: MailXController) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(token.name, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                 Text(
-                                    "${token.prefix}…" + if (token.lastUsedAt == null) " · never used" else " · used",
+                                    "${token.prefix}… · ${if (token.scope == "read_only") "read-only" else "full access"} · " +
+                                        (token.expiresAt?.let { "expires ${it.take(10)}" } ?: "no expiry") +
+                                        if (token.lastUsedAt == null) " · never used" else " · used",
                                     color = colors.textSubtle,
                                     fontSize = 11.sp,
                                 )
@@ -415,6 +419,56 @@ fun SettingsScreen(controller: MailXController) {
                     }
                 }
                 Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SettingsPill(
+                        label = "Full access",
+                        primary = tokenScope == "full",
+                        enabled = !controller.m6Loading,
+                        onClick = { tokenScope = "full" },
+                    )
+                    SettingsPill(
+                        label = "Read-only",
+                        primary = tokenScope == "read_only",
+                        enabled = !controller.m6Loading,
+                        onClick = { tokenScope = "read_only" },
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SettingsPill(
+                        label = "No expiry",
+                        primary = tokenExpiryDays == null,
+                        enabled = !controller.m6Loading,
+                        onClick = { tokenExpiryDays = null },
+                    )
+                    SettingsPill(
+                        label = "30d",
+                        primary = tokenExpiryDays == 30,
+                        enabled = !controller.m6Loading,
+                        onClick = { tokenExpiryDays = 30 },
+                    )
+                    SettingsPill(
+                        label = "90d",
+                        primary = tokenExpiryDays == 90,
+                        enabled = !controller.m6Loading,
+                        onClick = { tokenExpiryDays = 90 },
+                    )
+                    SettingsPill(
+                        label = "1y",
+                        primary = tokenExpiryDays == 365,
+                        enabled = !controller.m6Loading,
+                        onClick = { tokenExpiryDays = 365 },
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -433,7 +487,7 @@ fun SettingsScreen(controller: MailXController) {
                         primary = tokenName.isNotBlank(),
                         enabled = !controller.m6Loading && tokenName.isNotBlank(),
                         onClick = {
-                            controller.createTokenAsync(tokenName)
+                            controller.createTokenAsync(tokenName, tokenScope, tokenExpiryDays)
                             tokenName = ""
                         },
                     )
@@ -466,6 +520,47 @@ fun SettingsScreen(controller: MailXController) {
                             controller.postSettingsNotice("Token copied to clipboard.")
                         },
                     )
+                }
+            }
+
+            SettingsCard(title = "Signed-in sessions") {
+                Text(
+                    "Browsers and Android devices with an active MailX session. Revoke any you do not recognize; this device signs out from Sign out.",
+                    color = colors.textSubtle,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                if (controller.sessions.isEmpty()) {
+                    Text("No active sessions.", color = colors.textSubtle, fontSize = 11.5.sp)
+                } else {
+                    controller.sessions.forEach { session ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    (if (session.kind == "device") session.deviceName ?: "Android device" else "Browser session") +
+                                        if (session.current) " · current" else "",
+                                    color = colors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    "Last used ${session.lastUsedAt.take(10)} · expires ${session.expiresAt.take(10)}",
+                                    color = colors.textSubtle,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            if (!session.current) {
+                                SettingsPill(
+                                    label = "Sign out",
+                                    enabled = !controller.m6Loading,
+                                    onClick = { controller.revokeSessionAsync(session.id) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

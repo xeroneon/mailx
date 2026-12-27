@@ -261,21 +261,45 @@ export type ApiTokenDto = {
   id: string
   name: string
   prefix: string
+  scope: 'full' | 'read_only'
   createdAt: string
   lastUsedAt: string | null
+  expiresAt: string | null
   revokedAt: string | null
 }
 
 export const apiTokens = () => apiRequest<{ tokens: ApiTokenDto[] }>('/api/v1/tokens')
 
-export const apiCreateToken = (name: string) =>
+export const apiCreateToken = (input: {
+  name: string
+  scope?: 'full' | 'read_only'
+  expiresInDays?: number
+}) =>
   apiRequest<{ token: ApiTokenDto; plainToken: string }>('/api/v1/tokens', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(input),
   })
 
 export const apiRevokeToken = (id: string) =>
   apiRequest<{ revoked: true }>(`/api/v1/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export type SessionDto = {
+  id: string
+  kind: 'browser' | 'device'
+  deviceName: string | null
+  createdAt: string
+  lastUsedAt: string
+  expiresAt: string
+  current: boolean
+}
+
+export const apiSessions = () =>
+  apiRequest<{ sessions: SessionDto[] }>('/api/v1/auth/sessions')
+
+export const apiRevokeSession = (id: string) =>
+  apiRequest<{ revoked: true }>(`/api/v1/auth/sessions/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
 
 export type TemplateDto = {
   id: string

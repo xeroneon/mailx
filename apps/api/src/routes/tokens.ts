@@ -24,8 +24,10 @@ function serializeToken(token: ApiToken) {
     id: token.id,
     name: token.name,
     prefix: token.prefix,
+    scope: token.scope,
     createdAt: iso(token.createdAt),
     lastUsedAt: token.lastUsedAt === null ? null : iso(token.lastUsedAt),
+    expiresAt: token.expiresAt === null ? null : iso(token.expiresAt),
     revokedAt: token.revokedAt === null ? null : iso(token.revokedAt),
   }
 }
@@ -56,13 +58,20 @@ export function registerTokenRoutes(app: FastifyInstance, deps: TokensRouteDeps)
       return fail(reply, 400, ERROR_CODES.validation, 'Invalid request body.', parsed.details)
     }
     const plainToken = newApiToken()
+    const ts = now()
+    const expiresAt =
+      parsed.data.expiresInDays === undefined
+        ? null
+        : ts + parsed.data.expiresInDays * 24 * 60 * 60 * 1000
     const token = createApiToken(db, {
       id: newId('tok'),
       userId: user.id,
       name: parsed.data.name,
       prefix: plainToken.slice(0, 12),
       tokenHash: hashToken(plainToken),
-      now: now(),
+      scope: parsed.data.scope ?? 'full',
+      expiresAt,
+      now: ts,
     })
     return reply.code(201).send({
       ok: true,

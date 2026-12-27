@@ -22,6 +22,7 @@ import {
   createSession,
   createUser,
   findUserByEmail,
+  listSessionsForUser,
   revokeSessionForUser,
   type Db,
   type Session,
@@ -32,7 +33,8 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { clearCookieFor, fail, parseCookies, requireAuth, serializeSessionCookie, type AuthDeps } from './auth.ts'
 import { parseBody } from './body.ts'
 import { cookieShouldBeSecure, type ApiConfig } from './config.ts'
-import { authData, meData } from './serialize.ts'
+import { authData, meData, serializeSession } from './serialize.ts'
+import { AuthRateLimiter } from './rate-limit.ts'
 import { ImapflowGateway } from './mail/gateway.ts'
 import type { SyncEngine } from './mail/sync.ts'
 import type { MailGateway } from './mail/types.ts'
@@ -85,6 +87,38 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   })
 
   const deps: AuthDeps = { db, config, now }
+
+  // M8: brute-force throttle + temporary lockout (email and IP buckets).
+  const emailLimiter = new AuthRateLimiter({
+    maxAttempts: config.authMaxAttempts,
+    windowMs: config.authWindowMs,
+    lockoutMs: config.authLockoutMs,
+  })
+  const ipLimiter = new AuthRateLimiter({
+    maxAttempts: config.authIpMaxAttempts,
+    windowMs: config.authWindowMs,
+    lockoutMs: config.authLockoutMs,
+  })
+  const ipKey = (req: FastifyRequest) => `ip:${req.ip}`
+  const emailKey = (email: string) => `email:${email}`
+  const authBlocked = (
+    reply: FastifyReply,
+    ...checks: Array<{ allowed: true } | { allowed: false; retryAfterSeconds: number }>
+  ): boolean => {
+    const blocked = checks.find(
+      (check): check is { allowed: false; retryAfterSeconds: number } => !check.allowed,
+    )
+    if (!blocked) return false
+    reply.header('retry-after', String(blocked.retryAfterSeconds))
+    fail(
+      reply,
+      429,
+      ERROR_CODES.rateLimited,
+      'Too many sign-in attempts. Try again later.',
+      { retryAfterSeconds: blocked.retryAfterSeconds },
+    )
+    return true
+  }
 
   // M7: raw binary body for outgoing attachment uploads.
   app.addContentTypeParser(
@@ -147,7 +181,12 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   // ── Health ────────────────────────────────────────────────────────────────
   app.get(`${API_PREFIX}/health`, async () => ({
     ok: true as const,
-    data: { name: 'mailx' as const, version: config.version, status: 'ok' as const },
+    data: {
+      name: 'mailx' as const,
+      version: config.version,
+      status: 'ok' as const,
+      time: new Date(now()).toISOString(),
+    },
   }))
 
   // ── Auth ──────────────────────────────────────────────────────────────────
@@ -160,14 +199,18 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!config.allowSignup && countUsers(db) > 0) {
       return fail(reply, 403, ERROR_CODES.signupDisabled, 'Sign-up is disabled on this server.')
     }
+    const ipBucket = ipKey(req)
+    if (authBlocked(reply, ipLimiter.check(ipBucket, now()))) return
     const email = normalizeEmail(body.email)
     if (!isValidEmail(email)) {
+      ipLimiter.fail(ipBucket, now())
       return fail(reply, 400, ERROR_CODES.validation, 'Enter a valid email address.', {
         issues: [{ path: 'email', message: 'Enter a valid email address.' }],
       })
     }
     const password = validatePassword(body.password)
     if (!password.ok) {
+      ipLimiter.fail(ipBucket, now())
       return fail(reply, 400, ERROR_CODES.validation, password.reason, {
         issues: [{ path: 'password', message: password.reason }],
       })
@@ -176,6 +219,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (body.displayName !== undefined) {
       const checked = validateDisplayName(body.displayName)
       if (!checked.ok) {
+        ipLimiter.fail(ipBucket, now())
         return fail(reply, 400, ERROR_CODES.validation, checked.reason, {
           issues: [{ path: 'displayName', message: checked.reason }],
         })
@@ -183,6 +227,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       displayName = checked.value
     }
     if (findUserByEmail(db, email)) {
+      ipLimiter.fail(ipBucket, now())
       return fail(reply, 409, ERROR_CODES.emailTaken, 'An account with that email already exists.')
     }
     const kind: SessionKind = body.client ?? 'browser'
@@ -198,10 +243,12 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       })
     } catch (err) {
       if (isUniqueViolation(err)) {
+        ipLimiter.fail(ipBucket, now())
         return fail(reply, 409, ERROR_CODES.emailTaken, 'An account with that email already exists.')
       }
       throw err
     }
+    ipLimiter.reset(ipBucket)
     const { session, token } = issueSession(created.id, kind, body.deviceName, ts)
     return sendAuth(req, reply, 201, created, session, token, kind)
   })
@@ -213,16 +260,27 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     }
     const body = parsed.data
     const email = normalizeEmail(body.email)
+    const ipBucket = ipKey(req)
+    const emailBucket = emailKey(email)
+    if (authBlocked(reply, emailLimiter.check(emailBucket, now()), ipLimiter.check(ipBucket, now()))) {
+      return
+    }
     const user = findUserByEmail(db, email)
     const valid = user
       ? verifyPassword(body.password, user.passwordHash)
       : verifyPassword(body.password, DUMMY_PASSWORD_HASH) && false
     if (!user || !valid) {
+      emailLimiter.fail(emailBucket, now())
+      ipLimiter.fail(ipBucket, now())
       return fail(reply, 401, ERROR_CODES.invalidCredentials, 'Email or password is incorrect.')
     }
     if (user.status !== 'active') {
+      emailLimiter.fail(emailBucket, now())
+      ipLimiter.fail(ipBucket, now())
       return fail(reply, 403, ERROR_CODES.accountDisabled, 'This account is disabled.')
     }
+    emailLimiter.reset(emailBucket)
+    ipLimiter.reset(ipBucket)
     const kind: SessionKind = body.client ?? 'browser'
     const ts = now()
     const { session, token } = issueSession(user.id, kind, body.deviceName, ts)
@@ -243,6 +301,36 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     const auth = requireAuth(req, reply, deps)
     if (!auth) return
     return reply.send({ ok: true, data: meData(auth.user, auth.session) })
+  })
+
+  // M8: active sessions (browser + device logins) with per-session revoke.
+  app.get(`${API_PREFIX}/auth/sessions`, async (req, reply) => {
+    const auth = requireAuth(req, reply, deps)
+    if (!auth) return
+    const sessions = listSessionsForUser(db, auth.user.id, now()).map((session) => ({
+      ...serializeSession(session),
+      current: session.id === auth.session.id,
+    }))
+    return reply.send({ ok: true, data: { sessions } })
+  })
+
+  app.delete(`${API_PREFIX}/auth/sessions/:id`, async (req, reply) => {
+    const auth = requireAuth(req, reply, deps)
+    if (!auth) return
+    const id = (req.params as { id?: string }).id ?? ''
+    if (id === auth.session.id) {
+      return fail(
+        reply,
+        400,
+        ERROR_CODES.validation,
+        'Use sign out to end your current session.',
+      )
+    }
+    const revoked = revokeSessionForUser(db, id, auth.user.id, now())
+    if (revoked === 0) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Session not found.')
+    }
+    return reply.send({ ok: true, data: { revoked: true as const } })
   })
 
   // ── Mail accounts, folders, messages (M1) ─────────────────────────────────

@@ -427,6 +427,18 @@ export function revokeSessionForUser(
   return result.changes
 }
 
+/** Active (unrevoked, unexpired) sessions for the session-management UI (M8). */
+export function listSessionsForUser(db: Db, userId: string, nowMs: number): Session[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM sessions
+       WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+       ORDER BY last_used_at DESC, created_at DESC`,
+    )
+    .all(userId, nowMs) as SessionRow[]
+  return rows.map(toSession)
+}
+
 // ── Mail accounts ────────────────────────────────────────────────────────────
 export function createAccount(
   db: Db,
@@ -1473,14 +1485,18 @@ export function listContactsForUser(
     .slice(0, Math.max(1, Math.min(limit, 25)))
 }
 
+export type ApiTokenScope = 'full' | 'read_only'
+
 export type ApiToken = {
   id: string
   userId: string
   name: string
   prefix: string
   tokenHash: string
+  scope: ApiTokenScope
   createdAt: number
   lastUsedAt: number | null
+  expiresAt: number | null
   revokedAt: number | null
 }
 
@@ -1490,8 +1506,10 @@ type ApiTokenRow = {
   name: string
   prefix: string
   token_hash: string
+  scope: string | null
   created_at: number
   last_used_at: number | null
+  expires_at: number | null
   revoked_at: number | null
 }
 
@@ -1502,20 +1520,40 @@ function toApiToken(row: ApiTokenRow): ApiToken {
     name: row.name,
     prefix: row.prefix,
     tokenHash: row.token_hash,
+    scope: row.scope === 'read_only' ? 'read_only' : 'full',
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
+    expiresAt: row.expires_at ?? null,
     revokedAt: row.revoked_at,
   }
 }
 
 export function createApiToken(
   db: Db,
-  input: { id: string; userId: string; name: string; prefix: string; tokenHash: string; now: number },
+  input: {
+    id: string
+    userId: string
+    name: string
+    prefix: string
+    tokenHash: string
+    scope?: ApiTokenScope
+    expiresAt?: number | null
+    now: number
+  },
 ): ApiToken {
   db.prepare(
-    `INSERT INTO api_tokens (id, user_id, name, prefix, token_hash, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(input.id, input.userId, input.name, input.prefix, input.tokenHash, input.now)
+    `INSERT INTO api_tokens (id, user_id, name, prefix, token_hash, scope, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    input.id,
+    input.userId,
+    input.name,
+    input.prefix,
+    input.tokenHash,
+    input.scope ?? 'full',
+    input.now,
+    input.expiresAt ?? null,
+  )
   return getApiToken(db, input.id) as ApiToken
 }
 

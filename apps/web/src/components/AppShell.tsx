@@ -22,10 +22,12 @@ import {
   apiMessages,
   apiMoveMessage,
   apiPushSettings,
+  apiRevokeSession,
   apiRevokeToken,
   apiSaveDraft,
   apiSearch,
   apiSendMessage,
+  apiSessions,
   apiSettings,
   apiSnoozeMessage,
   apiSyncAccount,
@@ -41,6 +43,7 @@ import {
   type ApiTokenDto,
   type ContactSuggestion,
   type MailXSettings,
+  type SessionDto,
   type TemplateDto,
   type UploadAttachmentDto,
   type BulkAction,
@@ -366,6 +369,8 @@ function MailWorkspace({
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null)
   const [settingsBusy, setSettingsBusy] = useState(false)
   const [newTokenName, setNewTokenName] = useState('')
+  const [newTokenScope, setNewTokenScope] = useState<'full' | 'read_only'>('full')
+  const [newTokenExpiry, setNewTokenExpiry] = useState('')
   const [newPlainToken, setNewPlainToken] = useState<string | null>(null)
   const [templateName, setTemplateName] = useState('')
   const [templateSubject, setTemplateSubject] = useState('')
@@ -398,8 +403,14 @@ function MailWorkspace({
     queryFn: apiTokens,
     enabled: showSettings,
   })
+  const sessionsQuery = useQuery({
+    queryKey: ['sessions'],
+    queryFn: apiSessions,
+    enabled: showSettings,
+  })
   const templates = templatesQuery.data?.templates ?? []
   const apiTokensList = tokensQuery.data?.tokens ?? []
+  const sessionsList = sessionsQuery.data?.sessions ?? []
   const userSettings = settingsQuery.data?.settings ?? { signature: '', theme: 'system' as const }
   useEffect(() => {
     if (settingsQuery.data?.settings) {
@@ -794,7 +805,11 @@ function MailWorkspace({
     setSettingsBusy(true)
     setSettingsNotice(null)
     try {
-      const result = await apiCreateToken(name)
+      const result = await apiCreateToken({
+        name,
+        scope: newTokenScope,
+        ...(newTokenExpiry ? { expiresInDays: Number(newTokenExpiry) } : {}),
+      })
       setNewPlainToken(result.plainToken)
       setNewTokenName('')
       await queryClient.invalidateQueries({ queryKey: ['tokens'] })
@@ -815,6 +830,40 @@ function MailWorkspace({
       setSettingsNotice('API token revoked.')
     } catch (err) {
       setSettingsNotice(err instanceof Error ? err.message : 'Could not revoke the token.')
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  async function revokeSession(id: string) {
+    setSettingsBusy(true)
+    setSettingsNotice(null)
+    try {
+      await apiRevokeSession(id)
+      await queryClient.invalidateQueries({ queryKey: ['sessions'] })
+      setSettingsNotice('Session signed out.')
+    } catch (err) {
+      setSettingsNotice(err instanceof Error ? err.message : 'Could not revoke the session.')
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  async function revokeOtherSessions() {
+    const others = sessionsList.filter((session) => !session.current)
+    if (others.length === 0) return
+    setSettingsBusy(true)
+    setSettingsNotice(null)
+    try {
+      let revoked = 0
+      for (const session of others) {
+        await apiRevokeSession(session.id)
+        revoked += 1
+      }
+      await queryClient.invalidateQueries({ queryKey: ['sessions'] })
+      setSettingsNotice(`Signed out ${revoked} other session${revoked === 1 ? '' : 's'}.`)
+    } catch (err) {
+      setSettingsNotice(err instanceof Error ? err.message : 'Could not revoke the sessions.')
     } finally {
       setSettingsBusy(false)
     }
@@ -1921,8 +1970,9 @@ function MailWorkspace({
               <div className="mx-settings-section">
                 <h3>API tokens</h3>
                 <p className="mx-meta-line">
-                  Bearer tokens for scripts and CLI access (<code>Authorization: Bearer mxp_…</code>).
-                  They inherit your full mailbox access; revoke any you no longer need.
+                  Bearer tokens for scripts and CLI access (<code>Authorization: Bearer …</code>).
+                  Full-access tokens inherit your mailbox write access; prefer read-only + an expiry
+                  for scripts. Revoke any you no longer need.
                 </p>
                 {apiTokensList.filter((token) => !token.revokedAt).length === 0 ? (
                   <p className="mx-meta-line">No active API tokens.</p>
@@ -1935,7 +1985,9 @@ function MailWorkspace({
                           <div>
                             <strong>{token.name}</strong>
                             <small>
-                              {token.prefix}… · created {formatRelative(token.createdAt)}
+                              {token.prefix}… · {token.scope === 'read_only' ? 'read-only' : 'full access'} ·
+                              created {formatRelative(token.createdAt)}
+                              {token.expiresAt ? ` · expires ${formatRelative(token.expiresAt)}` : ' · no expiry'}
                               {token.lastUsedAt ? ` · used ${formatRelative(token.lastUsedAt)}` : ' · never used'}
                             </small>
                           </div>
@@ -1960,6 +2012,28 @@ function MailWorkspace({
                     disabled={settingsBusy}
                     maxLength={80}
                   />
+                  <select
+                    className="mx-input"
+                    aria-label="Token scope"
+                    value={newTokenScope}
+                    onChange={(event) => setNewTokenScope(event.target.value as 'full' | 'read_only')}
+                    disabled={settingsBusy}
+                  >
+                    <option value="full">Full access</option>
+                    <option value="read_only">Read-only</option>
+                  </select>
+                  <select
+                    className="mx-input"
+                    aria-label="Token expiry"
+                    value={newTokenExpiry}
+                    onChange={(event) => setNewTokenExpiry(event.target.value)}
+                    disabled={settingsBusy}
+                  >
+                    <option value="">No expiry</option>
+                    <option value="30">30 days</option>
+                    <option value="90">90 days</option>
+                    <option value="365">1 year</option>
+                  </select>
                   <button
                     type="button"
                     className="mx-btn mx-btn-ghost mx-btn-tiny"
@@ -1981,6 +2055,58 @@ function MailWorkspace({
                       }}
                     >
                       Copy
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="mx-settings-section">
+                <h3>Signed-in sessions</h3>
+                <p className="mx-meta-line">
+                  Browsers and Android devices with an active MailX session. Revoke any you do not
+                  recognize; the current session signs out from the Log out button.
+                </p>
+                {sessionsList.length === 0 ? (
+                  <p className="mx-meta-line">No active sessions.</p>
+                ) : (
+                  <ul className="mx-settings-list">
+                    {sessionsList.map((session: SessionDto) => (
+                      <li key={session.id}>
+                        <div>
+                          <strong>
+                            {session.kind === 'device'
+                              ? (session.deviceName ?? 'Android device')
+                              : 'Browser session'}
+                            {session.current ? ' · current' : ''}
+                          </strong>
+                          <small>
+                            Last used {formatRelative(session.lastUsedAt)} · expires{' '}
+                            {formatRelative(session.expiresAt)}
+                          </small>
+                        </div>
+                        {session.current ? null : (
+                          <button
+                            type="button"
+                            className="mx-btn mx-btn-ghost mx-btn-tiny"
+                            onClick={() => void revokeSession(session.id)}
+                            disabled={settingsBusy}
+                          >
+                            Sign out
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {sessionsList.some((session) => !session.current) ? (
+                  <div className="mx-settings-row-actions">
+                    <button
+                      type="button"
+                      className="mx-btn mx-btn-ghost mx-btn-tiny"
+                      onClick={() => void revokeOtherSessions()}
+                      disabled={settingsBusy}
+                    >
+                      Sign out all other sessions
                     </button>
                   </div>
                 ) : null}

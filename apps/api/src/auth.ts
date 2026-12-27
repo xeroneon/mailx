@@ -98,7 +98,10 @@ function resolveToken(
     if (!api) {
       return { ok: false, status: 401, code: ERROR_CODES.authRequired, message: 'Authentication required.' }
     }
-    if (api.token.revokedAt !== null) {
+    if (
+      api.token.revokedAt !== null ||
+      (api.token.expiresAt !== null && api.token.expiresAt <= nowMs)
+    ) {
       return { ok: false, status: 401, code: ERROR_CODES.authRequired, message: 'Authentication required.' }
     }
     if (api.user.status !== 'active') {
@@ -112,7 +115,7 @@ function resolveToken(
       deviceName: `API token: ${api.token.name}`,
       createdAt: api.token.createdAt,
       lastUsedAt: nowMs,
-      expiresAt: nowMs + config.sessionTtlMs,
+      expiresAt: api.token.expiresAt ?? nowMs + config.sessionTtlMs,
       revokedAt: null,
     }
     return {
@@ -139,8 +142,31 @@ function resolveToken(
   }
 }
 
+type AuthResult =
+  | { ok: true; auth: AuthContext }
+  | { ok: false; status: number; code: ErrorCode; message: string }
+
+const READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/** Deny mutations performed with a read-only personal API token (M8). */
+function finish(result: AuthResult, req: FastifyRequest): AuthResult {
+  if (
+    result.ok &&
+    result.auth.apiToken?.scope === 'read_only' &&
+    !READ_ONLY_METHODS.has(req.method.toUpperCase())
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: ERROR_CODES.forbidden,
+      message: 'This API token is read-only.',
+    }
+  }
+  return result
+}
+
 /**
- * Resolve the caller from `Authorization: Bearer <mxs_…>` or the `mx_session`
+ * Resolve the caller from `Authorization: Bearer *** or the `mx_session`
  * cookie. Bearer takes precedence. Cookie-authenticated mutations are checked
  * against the request Origin (CSRF).
  */
@@ -156,7 +182,7 @@ export function authenticate(
     const match = /^Bearer\s+(.+)$/i.exec(authorization.trim())
     const token = match?.[1]?.trim()
     if (!token) return { ok: false, status: 401, code: ERROR_CODES.authRequired, message: 'Authentication required.' }
-    return resolveToken(db, config, nowMs, token, 'bearer')
+    return finish(resolveToken(db, config, nowMs, token, 'bearer'), req)
   }
 
   const cookies = parseCookies(req.headers.cookie)
@@ -171,7 +197,7 @@ export function authenticate(
     }
   }
 
-  return resolveToken(db, config, nowMs, token, 'cookie')
+  return finish(resolveToken(db, config, nowMs, token, 'cookie'), req)
 }
 
 /** Authenticate or write the error reply and return null. */
