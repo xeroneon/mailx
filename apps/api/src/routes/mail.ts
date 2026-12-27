@@ -40,6 +40,7 @@ import {
   messageCursorOf,
   parseMessageCursor,
   replaceAttachments,
+  setAttachmentCache,
   searchMessagesForUser,
   updateAccountCredentials,
   updateMessageBody,
@@ -64,6 +65,12 @@ import {
   serializeMessageSummary,
 } from '../serialize-mail.ts'
 import type { SyncEngine } from '../mail/sync.ts'
+import {
+  extractAttachmentText,
+  indexAttachmentsForMessage,
+  pruneAttachmentCache,
+} from '../mail/attachment-cache.ts'
+import { indexAttachmentText } from '@mailx/db'
 import { credentialsFromAccount, type MailGateway } from '../mail/types.ts'
 import {
   buildRawMessage,
@@ -366,9 +373,28 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         contentId: att.contentId,
         partId: att.partId,
         storedPath,
+        cachedAt: ts,
       }
     })
     replaceAttachments(db, message.id, stamped)
+    indexAttachmentsForMessage(db, {
+      messageId: message.id,
+      userId: account.userId,
+      attachments: body.attachments.map((att, index) => ({
+        id: stamped[index]!.id,
+        filename: att.filename,
+        contentType: att.contentType,
+        content: att.content,
+      })),
+      nowMs: ts,
+    })
+    pruneAttachmentCache({
+      db,
+      maxBytes: config.attachmentCacheMaxBytes,
+      maxAgeMs: config.attachmentCacheTtlMs,
+      nowMs: ts,
+      attachmentsDir: join(config.dataDir, 'attachments'),
+    })
     const updated = updateMessageBody(db, message.id, {
       bodyText: body.text,
       bodyHtml: body.html,
@@ -1062,9 +1088,57 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     const { id } = req.params as IdParam
     const found = id ? getAttachmentForUser(db, id, user.id) : undefined
     if (!found) return fail(reply, 404, ERROR_CODES.notFound, 'Attachment not found.')
-    const { attachment } = found
-    if (!attachment.storedPath || !existsSync(attachment.storedPath)) {
-      return fail(reply, 404, ERROR_CODES.notFound, 'Attachment not found.')
+    const { attachment, messageId } = found
+    let storedPath =
+      attachment.storedPath && existsSync(attachment.storedPath) ? attachment.storedPath : null
+    if (storedPath) {
+      // Touch LRU timestamp for cache pruning.
+      setAttachmentCache(db, attachment.id, storedPath, now())
+    } else {
+      // M9: binary was pruned (or missing) — re-fetch the body from Zoho and
+      // restore the same attachment row/cache path instead of losing access.
+      const message = getMessageForUser(db, messageId, user.id)
+      const account = message ? getAccount(db, message.accountId) : undefined
+      const folder = message ? getFolderById(db, message.folderId) : undefined
+      if (!message || !account || !folder) {
+        return fail(reply, 404, ERROR_CODES.notFound, 'Attachment not found.')
+      }
+      let body
+      try {
+        body = await gateway.fetchBody(credentialsFromAccount(account), folder.path, message.uid)
+      } catch {
+        return fail(reply, 502, ERROR_CODES.upstreamError, 'Could not fetch the attachment from Zoho Mail.')
+      }
+      const remote = body?.attachments.find(
+        (candidate) =>
+          (attachment.partId !== null && candidate.partId === attachment.partId) ||
+          (candidate.filename === attachment.filename &&
+            candidate.contentType === attachment.contentType &&
+            candidate.sizeBytes === attachment.sizeBytes),
+      )
+      if (!remote) return fail(reply, 404, ERROR_CODES.notFound, 'Attachment not found.')
+      const ts = now()
+      const dir = join(config.dataDir, 'attachments', message.id)
+      mkdirSync(dir, { recursive: true })
+      storedPath = join(dir, `${attachment.id}.bin`)
+      writeFileSync(storedPath, remote.content)
+      setAttachmentCache(db, attachment.id, storedPath, ts)
+      const text = extractAttachmentText(attachment.filename, attachment.contentType, remote.content) ?? ''
+      indexAttachmentText(db, {
+        attachmentId: attachment.id,
+        messageId: message.id,
+        userId: user.id,
+        filename: attachment.filename,
+        text,
+        nowMs: ts,
+      })
+      pruneAttachmentCache({
+        db,
+        maxBytes: config.attachmentCacheMaxBytes,
+        maxAgeMs: config.attachmentCacheTtlMs,
+        nowMs: ts,
+        attachmentsDir: join(config.dataDir, 'attachments'),
+      })
     }
     reply
       .header('Content-Type', attachment.contentType || 'application/octet-stream')
@@ -1072,6 +1146,6 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       .header('X-Content-Type-Options', 'nosniff')
       .header('Content-Security-Policy', "sandbox; default-src 'none'")
       .header('Cache-Control', 'private, max-age=3600')
-    return reply.send(createReadStream(attachment.storedPath))
+    return reply.send(createReadStream(storedPath))
   })
 }

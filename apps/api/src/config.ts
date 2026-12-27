@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 
-export const MAILX_VERSION = '2.2.0'
+export const MAILX_VERSION = '2.3.0'
 export const DEFAULT_SESSION_TTL_DAYS = 30
 
 export type ApiConfig = {
@@ -26,6 +26,12 @@ export type ApiConfig = {
   authIpMaxAttempts: number
   authWindowMs: number
   authLockoutMs: number
+  /** M9: attachment binary cache budget + max age. */
+  attachmentCacheMaxBytes: number
+  attachmentCacheTtlMs: number
+  /** M9: snooze restore retry cap + base backoff. */
+  snoozeMaxAttempts: number
+  snoozeBackoffMs: number
 }
 
 function intFromEnv(raw: string | undefined, fallback: number): number {
@@ -70,6 +76,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     authIpMaxAttempts: intFromEnv(env.MAILX_AUTH_IP_MAX_ATTEMPTS, 30),
     authWindowMs: intFromEnv(env.MAILX_AUTH_WINDOW_MS, 15 * 60_000),
     authLockoutMs: intFromEnv(env.MAILX_AUTH_LOCKOUT_MS, 15 * 60_000),
+    attachmentCacheMaxBytes:
+      intFromEnv(env.MAILX_ATTACHMENT_CACHE_MAX_MB, 500) * 1024 * 1024,
+    attachmentCacheTtlMs:
+      intFromEnv(env.MAILX_ATTACHMENT_CACHE_TTL_DAYS, 30) * 24 * 60 * 60 * 1000,
+    snoozeMaxAttempts: intFromEnv(env.MAILX_SNOOZE_MAX_ATTEMPTS, 5),
+    snoozeBackoffMs: intFromEnv(env.MAILX_SNOOZE_BACKOFF_MS, 60_000),
   }
 }
 

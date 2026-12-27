@@ -35,6 +35,7 @@ import {
   apiTestPush,
   apiThread,
   apiTokens,
+  apiUnsnoozeMessage,
   apiUpdateFlags,
   apiUpdatePushSettings,
   apiUpdateSettings,
@@ -381,6 +382,7 @@ function MailWorkspace({
   const [searchExtra, setSearchExtra] = useState<MessageSummary[]>([])
   const [searchCursor, setSearchCursor] = useState<string | null | undefined>(undefined)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [customSnoozeAt, setCustomSnoozeAt] = useState('')
   const [cursorIndex, setCursorIndex] = useState(-1)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [online, setOnline] = useState(() =>
@@ -772,11 +774,15 @@ function MailWorkspace({
     })
   }
 
-  async function handleSnooze(current: MessageDetail, minutes: number) {
+  async function handleSnooze(
+    current: MessageDetail,
+    input: { minutes?: number; until?: string },
+  ) {
     setActionError(null)
     try {
-      const result = await apiSnoozeMessage(current.id, minutes)
+      const result = await apiSnoozeMessage(current.id, input)
       setMessageId(null)
+      setCustomSnoozeAt('')
       setSentNotice(
         `Message snoozed until ${new Date(result.snoozeUntil).toLocaleString(undefined, {
           dateStyle: 'medium',
@@ -793,6 +799,25 @@ function MailWorkspace({
       }, 2500)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not snooze the message.')
+    }
+  }
+
+  async function handleUnsnooze(current: MessageDetail) {
+    setActionError(null)
+    try {
+      await apiUnsnoozeMessage(current.id)
+      setMessageId(null)
+      setSentNotice('Message returned from Snoozed.')
+      window.setTimeout(() => setSentNotice(null), 4500)
+      void queryClient.invalidateQueries({ queryKey: ['messages'] })
+      void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      void queryClient.invalidateQueries({ queryKey: ['search'] })
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['messages'] })
+        void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      }, 2500)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not return the message.')
     }
   }
 
@@ -1174,7 +1199,8 @@ function MailWorkspace({
     <div className={`mx-mail${messageId ? ' reading' : ''}`}>
       {!online ? (
         <div className="mx-offline-banner" role="status">
-          You're offline — MailX needs a connection to load and sync mail. Reconnect to continue.
+          You're offline — showing cached folders, messages and opened attachments. Sending,
+          syncing and actions need a connection.
         </div>
       ) : null}
       {mobileSidebarOpen ? (
@@ -1604,24 +1630,55 @@ function MailWorkspace({
                     </option>
                   ))}
               </select>
-              {folders.find((folder) => folder.id === detail.folderId)?.role !== 'snooze' ? (
-                <select
-                  className="mx-btn mx-btn-ghost mx-btn-tiny mx-move-select"
-                  value=""
-                  aria-label="Snooze message"
-                  onChange={(event) => {
-                    const minutes = Number(event.target.value)
-                    event.target.value = ''
-                    if (minutes > 0) void handleSnooze(detail, minutes)
-                  }}
+              {folders.find((folder) => folder.id === detail.folderId)?.role === 'snooze' ? (
+                <button
+                  className="mx-btn mx-btn-ghost mx-btn-tiny"
+                  type="button"
+                  onClick={() => void handleUnsnooze(detail)}
                 >
-                  <option value="">Snooze…</option>
-                  <option value="60">1 hour</option>
-                  <option value="240">4 hours</option>
-                  <option value="1440">Tomorrow (24h)</option>
-                  <option value="10080">1 week</option>
-                </select>
-              ) : null}
+                  Return now
+                </button>
+              ) : (
+                <>
+                  <select
+                    className="mx-btn mx-btn-ghost mx-btn-tiny mx-move-select"
+                    value=""
+                    aria-label="Snooze message"
+                    onChange={(event) => {
+                      const minutes = Number(event.target.value)
+                      event.target.value = ''
+                      if (minutes > 0) void handleSnooze(detail, { minutes })
+                    }}
+                  >
+                    <option value="">Snooze…</option>
+                    <option value="60">1 hour</option>
+                    <option value="240">4 hours</option>
+                    <option value="1440">Tomorrow (24h)</option>
+                    <option value="10080">1 week</option>
+                  </select>
+                  <span className="mx-snooze-custom">
+                    <input
+                      type="datetime-local"
+                      className="mx-input mx-snooze-at"
+                      aria-label="Custom snooze date and time"
+                      value={customSnoozeAt}
+                      onChange={(event) => setCustomSnoozeAt(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="mx-btn mx-btn-ghost mx-btn-tiny"
+                      disabled={!customSnoozeAt}
+                      onClick={() =>
+                        void handleSnooze(detail, {
+                          until: new Date(customSnoozeAt).toISOString(),
+                        })
+                      }
+                    >
+                      Snooze until
+                    </button>
+                  </span>
+                </>
+              )}
               {folders.find((folder) => folder.id === detail.folderId)?.role === 'drafts' ? (
                 <button
                   className="mx-btn mx-btn-ghost mx-btn-tiny"

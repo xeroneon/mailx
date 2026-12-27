@@ -40,7 +40,7 @@ function RootComponent() {
       // Storage disabled — keep the OS theme.
     }
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js?v=2').catch(() => {
+      navigator.serviceWorker.register('/sw.js?v=3').catch(() => {
         // PWA offline shell is optional; the app works online without it.
       })
     }

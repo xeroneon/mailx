@@ -431,12 +431,21 @@ data class TemplateData(val template: TemplateDto)
 data class DeleteTemplateResult(val deleted: Boolean = true)
 
 @Serializable
-data class SnoozeRequest(val minutes: Int)
+data class SnoozeRequest(
+    val minutes: Int? = null,
+    val until: String? = null,
+)
 
 @Serializable
 data class SnoozeResult(
     val snoozed: Boolean = true,
     val snoozeUntil: String = "",
+)
+
+@Serializable
+data class UnsnoozeResult(
+    val returned: Boolean = true,
+    val folderId: String? = null,
 )
 
 @Serializable

@@ -4,6 +4,7 @@ import { bootstrap, openDatabase } from '@mailx/db'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
+import { pruneAttachmentCache } from './mail/attachment-cache.ts'
 import { ImapflowGateway } from './mail/gateway.ts'
 import { PushNotifier } from './mail/push.ts'
 import { SnoozeEngine } from './mail/snooze.ts'
@@ -42,13 +43,38 @@ const engine = new SyncEngine({
 const snoozeEngine = new SnoozeEngine({
   db,
   gateway,
+  notifier,
+  maxAttempts: config.snoozeMaxAttempts,
+  backoffMs: config.snoozeBackoffMs,
   log: (fields, message) => {
     if (logApp) logApp.log.info(fields, message)
   },
-  onRestored: (accountId) => {
-    void engine.syncAccount(accountId).catch(() => undefined)
+  onRestored: async (accountId) => {
+    await engine.syncAccount(accountId).catch(() => undefined)
   },
 })
+
+const pruneAttachments = () => {
+  try {
+    const result = pruneAttachmentCache({
+      db,
+      maxBytes: config.attachmentCacheMaxBytes,
+      maxAgeMs: config.attachmentCacheTtlMs,
+      attachmentsDir: join(config.dataDir, 'attachments'),
+      log: (fields, message) => {
+        if (logApp) logApp.log.info(fields, message)
+      },
+    })
+    if (result.removed > 0 && logApp) logApp.log.info(result, 'attachment cache pruned')
+  } catch (err) {
+    if (logApp) logApp.log.warn({ err }, 'attachment cache prune failed')
+  }
+}
+if (process.env.MAILX_SYNC_ENABLED !== 'false') {
+  pruneAttachments()
+  const cacheTimer = setInterval(pruneAttachments, 60 * 60_000)
+  cacheTimer.unref?.()
+}
 const app = buildApp({ config, db, gateway, engine, notifier })
 logApp = app
 

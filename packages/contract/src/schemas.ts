@@ -476,12 +476,21 @@ export const deleteTemplateResponseSchema = okEnvelope(
   z.object({ deleted: z.literal(true) }),
 )
 
-export const snoozeMessageRequestSchema = z.object({
-  minutes: z.number().int().min(1).max(43_200),
-})
+export const snoozeMessageRequestSchema = z
+  .object({
+    minutes: z.number().int().min(1).max(525_600).optional(),
+    until: isoTimestampSchema.optional(),
+  })
+  .refine((value) => (value.minutes !== undefined) !== (value.until !== undefined), {
+    message: 'Provide either minutes or an until timestamp.',
+  })
 
 export const snoozeMessageResponseSchema = okEnvelope(
   z.object({ snoozed: z.literal(true), snoozeUntil: isoTimestampSchema }),
+)
+
+export const unsnoozeMessageResponseSchema = okEnvelope(
+  z.object({ returned: z.literal(true), folderId: z.string().nullable() }),
 )
 
 export const snoozesResponseSchema = okEnvelope(
@@ -491,7 +500,11 @@ export const snoozesResponseSchema = okEnvelope(
         id: z.string(),
         rfcMessageId: z.string(),
         returnPath: z.string(),
+        subject: z.string(),
         snoozeUntil: isoTimestampSchema,
+        attempts: z.number().int().nonnegative(),
+        lastError: z.string().nullable(),
+        failed: z.boolean(),
       }),
     ),
   }),
@@ -532,6 +545,8 @@ export type ApiToken = z.infer<typeof apiTokenSchema>
 export type Template = z.infer<typeof templateSchema>
 export type CreateTemplateInput = z.infer<typeof createTemplateRequestSchema>
 export type UpdateTemplateInput = z.infer<typeof updateTemplateRequestSchema>
+export type SnoozeMessageData = z.infer<typeof snoozeMessageResponseSchema>['data']
+export type UnsnoozeMessageData = z.infer<typeof unsnoozeMessageResponseSchema>['data']
 export type SnoozeMessageInput = z.infer<typeof snoozeMessageRequestSchema>
 export type ExportData = z.infer<typeof exportDataResponseSchema>['data']
 export type ImportDataInput = z.infer<typeof importDataRequestSchema>

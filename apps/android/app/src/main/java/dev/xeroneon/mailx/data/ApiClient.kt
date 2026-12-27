@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 
 sealed interface ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>
-    data class Err(val message: String) : ApiResult<Nothing>
+    data class Err(val message: String, val status: Int? = null) : ApiResult<Nothing>
 }
 
 val ApiJson: Json = Json {
@@ -373,14 +373,23 @@ class ApiClient(
         origin: String,
         token: String,
         id: String,
-        minutes: Int,
+        minutes: Int? = null,
+        until: String? = null,
     ): ApiResult<SnoozeResult> = withContext(Dispatchers.IO) {
-        val body = json.encodeToString(SnoozeRequest.serializer(), SnoozeRequest(minutes))
+        val body = json.encodeToString(SnoozeRequest.serializer(), SnoozeRequest(minutes, until))
         executeData(
             postJson(origin, "/api/v1/messages/$id/snooze", token, body),
             SnoozeResult.serializer(),
         )
     }
+
+    suspend fun unsnoozeMessage(origin: String, token: String, id: String): ApiResult<UnsnoozeResult> =
+        withContext(Dispatchers.IO) {
+            executeData(
+                postJson(origin, "/api/v1/messages/$id/unsnooze", token, "{}"),
+                UnsnoozeResult.serializer(),
+            )
+        }
 
     suspend fun exportData(origin: String, token: String): ApiResult<ExportDataDto> =
         withContext(Dispatchers.IO) {
@@ -452,7 +461,7 @@ class ApiClient(
                             .getOrNull()
                     }
                     val message = envelope?.error?.message ?: "Request failed (${response.code})"
-                    ApiResult.Err(message)
+                    ApiResult.Err(message, response.code)
                 } else {
                     val data = root["data"]
                     if (data == null) {

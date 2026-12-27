@@ -22,6 +22,8 @@ import dev.xeroneon.mailx.data.CreateTemplateRequest
 import dev.xeroneon.mailx.data.ExportDataDto
 import dev.xeroneon.mailx.data.FolderDto
 import dev.xeroneon.mailx.data.ImportDataRequest
+import dev.xeroneon.mailx.data.OfflineCache
+import dev.xeroneon.mailx.data.OfflineSnapshot
 import dev.xeroneon.mailx.data.TemplateDto
 import dev.xeroneon.mailx.data.UploadRef
 import dev.xeroneon.mailx.data.UploadedAttachmentDto
@@ -48,6 +50,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import java.io.File
+import java.time.Instant
 
 enum class Boot { Checking, SignedOut, SignedIn }
 
@@ -71,8 +75,11 @@ class MailXController(private val app: MailXApplication) {
     // rememberCoroutineScope() in AuthScreen/ConnectScreen would be cancelled
     // mid-sign-in the moment the screen leaves composition, leaving busy stuck.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val offlineCache = OfflineCache(File(app.filesDir, "mailx-offline-cache.json"))
 
     var boot by mutableStateOf(Boot.Checking)
+        private set
+    var offlineCacheActive by mutableStateOf(false)
         private set
     var me by mutableStateOf<MeData?>(null)
         private set
@@ -239,7 +246,15 @@ class MailXController(private val app: MailXApplication) {
                 }
                 is ApiResult.Err -> {
                     searching = false
-                    error = res.message
+                    val cached = offlineCache.search(trimmed)
+                    if (cached.isNotEmpty() && searchTerm == trimmed) {
+                        searchResults = cached
+                        searchNextCursor = null
+                        offlineCacheActive = true
+                        error = null
+                    } else {
+                        error = res.message
+                    }
                 }
             }
         }
@@ -271,6 +286,7 @@ class MailXController(private val app: MailXApplication) {
                             val seen = searchResults.map { it.id }.toSet()
                             searchResults = searchResults + res.value.items.filterNot { it.id in seen }
                             searchNextCursor = res.value.nextCursor
+                            offlineCacheActive = false
                         }
                     }
                     is ApiResult.Err -> error = res.message
@@ -284,6 +300,8 @@ class MailXController(private val app: MailXApplication) {
                                 val seen = messages.map { it.id }.toSet()
                                 messages = messages + res.value.items.filterNot { it.id in seen }
                                 messagesNextCursor = res.value.nextCursor
+                                offlineCache.putMessages(folderId, messages, messagesTotal)
+                                offlineCacheActive = false
                             }
                         }
                         is ApiResult.Err -> error = res.message
@@ -693,17 +711,50 @@ class MailXController(private val app: MailXApplication) {
     }
 
     fun snoozeSelectedAsync(minutes: Int) {
+        snoozeSelectedInternal(minutes = minutes, until = null)
+    }
+
+    fun snoozeSelectedUntilAsync(untilMs: Long) {
+        if (untilMs <= System.currentTimeMillis() + 1000) {
+            error = "Snooze time must be in the future."
+            return
+        }
+        snoozeSelectedInternal(minutes = null, until = Instant.ofEpochMilli(untilMs).toString())
+    }
+
+    private fun snoozeSelectedInternal(minutes: Int?, until: String?) {
         val detail = selectedMessage ?: return
         val o = origin
         val t = token() ?: return
         error = null
         scope.launch {
-            when (val res = app.api.snoozeMessage(o, t, detail.id, minutes)) {
+            when (val res = app.api.snoozeMessage(o, t, detail.id, minutes, until)) {
                 is ApiResult.Ok -> {
                     closeMessage()
                     messages = messages.filterNot { it.id == detail.id }
                     searchResults = searchResults.filterNot { it.id == detail.id }
                     sentNotice = "Message snoozed until ${res.value.snoozeUntil.take(16).replace('T', ' ')} UTC."
+                    loadFolders()
+                    delay(4500)
+                    sentNotice = null
+                }
+                is ApiResult.Err -> error = res.message
+            }
+        }
+    }
+
+    fun unsnoozeSelectedAsync() {
+        val detail = selectedMessage ?: return
+        val o = origin
+        val t = token() ?: return
+        error = null
+        scope.launch {
+            when (val res = app.api.unsnoozeMessage(o, t, detail.id)) {
+                is ApiResult.Ok -> {
+                    closeMessage()
+                    messages = messages.filterNot { it.id == detail.id }
+                    searchResults = searchResults.filterNot { it.id == detail.id }
+                    sentNotice = "Message returned from Snoozed."
                     loadFolders()
                     delay(4500)
                     sentNotice = null
@@ -1198,6 +1249,51 @@ class MailXController(private val app: MailXApplication) {
         }
     }
 
+    private fun restoreCachedMailbox(snapshot: OfflineSnapshot, fromAccountFetch: Boolean) {
+        offlineCacheActive = true
+        val cachedAccounts = snapshot.accounts
+        if (cachedAccounts.isNotEmpty()) {
+            accounts = cachedAccounts
+            val saved = app.prefs.activeAccountId()
+            account = cachedAccounts.firstOrNull { it.id == saved } ?: cachedAccounts.firstOrNull()
+        }
+        val acc = account
+        if (acc != null) {
+            app.prefs.saveActiveAccountId(acc.id)
+            val cachedFolders = snapshot.folders[acc.id].orEmpty()
+            folders = cachedFolders
+            val existing = selectedFolderId?.takeIf { id -> cachedFolders.any { it.id == id } }
+            val next = existing
+                ?: cachedFolders.firstOrNull { it.role == "inbox" }?.id
+                ?: cachedFolders.firstOrNull()?.id
+            selectedFolderId = next
+            val page = next?.let { snapshot.messages[it] }
+            messages = page?.items.orEmpty()
+            messagesTotal = page?.total ?: 0
+            messagesNextCursor = null
+        } else if (!fromAccountFetch) {
+            folders = emptyList()
+            selectedFolderId = null
+            messages = emptyList()
+            messagesTotal = 0
+        }
+    }
+
+    private fun cacheFolderFromCachedFolders(accId: String) {
+        val cachedFolders = offlineCache.getFolders(accId).orEmpty()
+        folders = cachedFolders
+        val existing = selectedFolderId?.takeIf { id -> cachedFolders.any { it.id == id } }
+        val next = existing
+            ?: cachedFolders.firstOrNull { it.role == "inbox" }?.id
+            ?: cachedFolders.firstOrNull()?.id
+        selectedFolderId = next
+        val page = next?.let { offlineCache.getMessages(it) }
+        messages = page?.items.orEmpty()
+        messagesTotal = page?.total ?: 0
+        messagesNextCursor = null
+        offlineCacheActive = true
+    }
+
     suspend fun start() {
         boot = Boot.Checking
         val savedOrigin = app.prefs.origin()
@@ -1206,13 +1302,28 @@ class MailXController(private val app: MailXApplication) {
             when (val res = app.api.me(savedOrigin, savedToken)) {
                 is ApiResult.Ok -> {
                     me = res.value
+                    offlineCache.putMe(res.value)
+                    offlineCacheActive = false
                     boot = Boot.SignedIn
                     loadUserSettings(savedOrigin, savedToken)
                     loadAccounts()
                 }
                 is ApiResult.Err -> {
-                    app.tokens.clear()
-                    boot = Boot.SignedOut
+                    if (res.status == 401) {
+                        app.tokens.clear()
+                        offlineCache.clear()
+                        boot = Boot.SignedOut
+                    } else {
+                        val cachedMe = offlineCache.getMe()
+                        if (cachedMe != null) {
+                            me = cachedMe
+                            boot = Boot.SignedIn
+                            restoreCachedMailbox(offlineCache.loadSnapshot(), fromAccountFetch = false)
+                        } else {
+                            error = res.message
+                            boot = Boot.SignedOut
+                        }
+                    }
                 }
             }
         } else {
@@ -1235,7 +1346,10 @@ class MailXController(private val app: MailXApplication) {
                     app.prefs.saveOrigin(origin)
                     app.prefs.saveEmail(email)
                     app.tokens.saveToken(issued)
+                    offlineCache.clear()
+                    offlineCacheActive = false
                     me = MeData(data.user, data.session)
+                    offlineCache.putMe(MeData(data.user, data.session))
                     loadUserSettings(origin, issued)
                     loadAccounts()
                     boot = Boot.SignedIn
@@ -1256,6 +1370,8 @@ class MailXController(private val app: MailXApplication) {
         }
         MailXPushService.unregisterWithDistributor(app)
         app.tokens.clear()
+        offlineCache.clear()
+        offlineCacheActive = false
         showSettings = false
         pushSettings = null
         pushNotice = null
@@ -1293,6 +1409,8 @@ class MailXController(private val app: MailXApplication) {
             is ApiResult.Ok -> {
                 val list = res.value.accounts
                 accounts = list
+                offlineCache.putAccounts(list)
+                offlineCacheActive = false
                 val saved = app.prefs.activeAccountId()
                 val next = list.firstOrNull { it.id == saved } ?: list.firstOrNull()
                 account = next
@@ -1306,7 +1424,14 @@ class MailXController(private val app: MailXApplication) {
                     loadFolders()
                 }
             }
-            is ApiResult.Err -> error = res.message
+            is ApiResult.Err -> {
+                val cached = offlineCache.getAccounts()
+                if (cached.isNotEmpty()) {
+                    restoreCachedMailbox(offlineCache.loadSnapshot(), fromAccountFetch = true)
+                } else {
+                    error = res.message
+                }
+            }
         }
     }
 
@@ -1354,6 +1479,8 @@ class MailXController(private val app: MailXApplication) {
         when (val res = app.api.folders(o, t, acc.id)) {
             is ApiResult.Ok -> {
                 folders = res.value.folders
+                offlineCache.putFolders(acc.id, folders)
+                offlineCacheActive = false
                 val existing = selectedFolderId?.takeIf { id -> folders.any { it.id == id } }
                 val next = existing
                     ?: folders.firstOrNull { it.role == "inbox" }?.id
@@ -1361,7 +1488,13 @@ class MailXController(private val app: MailXApplication) {
                 selectedFolderId = next
                 if (next != null) loadMessages()
             }
-            is ApiResult.Err -> error = res.message
+            is ApiResult.Err -> {
+                if (offlineCache.getFolders(acc.id) != null) {
+                    cacheFolderFromCachedFolders(acc.id)
+                } else {
+                    error = res.message
+                }
+            }
         }
     }
 
@@ -1374,8 +1507,21 @@ class MailXController(private val app: MailXApplication) {
                 messages = res.value.items
                 messagesTotal = res.value.total
                 messagesNextCursor = res.value.nextCursor
+                offlineCache.putMessages(folderId, res.value.items, res.value.total)
+                offlineCacheActive = false
             }
-            is ApiResult.Err -> error = res.message
+            is ApiResult.Err -> {
+                val cached = offlineCache.getMessages(folderId)
+                if (cached != null) {
+                    messages = cached.items
+                    messagesTotal = cached.total
+                    messagesNextCursor = null
+                    offlineCacheActive = true
+                    error = null
+                } else {
+                    error = res.message
+                }
+            }
         }
     }
 
@@ -1414,6 +1560,8 @@ class MailXController(private val app: MailXApplication) {
                     }
                 }
                 selectedMessage = detail
+                offlineCache.putDetail(detail)
+                offlineCacheActive = false
                 when (val tr = app.api.thread(o, t, id)) {
                     is ApiResult.Ok -> thread = tr.value.items
                     is ApiResult.Err -> thread = listOf()
@@ -1433,7 +1581,17 @@ class MailXController(private val app: MailXApplication) {
                     }
                 }
             }
-            is ApiResult.Err -> error = res.message
+            is ApiResult.Err -> {
+                val cached = offlineCache.getDetail(id)
+                if (cached != null) {
+                    selectedMessage = cached
+                    thread = emptyList()
+                    offlineCacheActive = true
+                    error = null
+                } else {
+                    error = res.message
+                }
+            }
         }
         openingMessage = false
     }

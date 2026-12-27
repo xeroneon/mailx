@@ -237,6 +237,7 @@ export type Attachment = {
   contentId: string | null
   partId: string | null
   storedPath: string | null
+  cachedAt: number | null
 }
 
 type AttachmentRow = {
@@ -248,6 +249,7 @@ type AttachmentRow = {
   content_id: string | null
   part_id: string | null
   stored_path: string | null
+  cached_at: number | null
 }
 
 function toAttachment(row: AttachmentRow): Attachment {
@@ -260,6 +262,7 @@ function toAttachment(row: AttachmentRow): Attachment {
     contentId: row.content_id,
     partId: row.part_id,
     storedPath: row.stored_path,
+    cachedAt: row.cached_at ?? null,
   }
 }
 
@@ -707,6 +710,12 @@ export function clearFolderMessages(db: Db, folderId: string): void {
     db.prepare(
       `DELETE FROM mail_fts WHERE message_id IN (SELECT id FROM messages WHERE folder_id = ?)`,
     ).run(folderId)
+    db.prepare(
+      `DELETE FROM attachment_fts WHERE message_id IN (SELECT id FROM messages WHERE folder_id = ?)`,
+    ).run(folderId)
+    db.prepare(
+      `DELETE FROM attachment_texts WHERE message_id IN (SELECT id FROM messages WHERE folder_id = ?)`,
+    ).run(folderId)
     db.prepare('DELETE FROM messages WHERE folder_id = ?').run(folderId)
   })
   tx()
@@ -837,14 +846,20 @@ export function searchMessages(
   if (!match) return []
   const rows = db
     .prepare(
-      `SELECT f.message_id AS messageId, f.subject AS subject, f.snippet AS snippet
-       FROM mail_fts f
-       JOIN messages m ON m.id = f.message_id
-       WHERE mail_fts MATCH ? AND f.user_id = ?
+      `SELECT m.id AS messageId, m.subject AS subject, m.snippet AS snippet
+       FROM messages m
+       WHERE (
+         m.id IN (SELECT message_id FROM mail_fts WHERE mail_fts MATCH ? AND user_id = ?)
+         OR m.id IN (SELECT message_id FROM attachment_fts WHERE attachment_fts MATCH ? AND user_id = ?)
+       )
        ORDER BY m.date_ms DESC
        LIMIT ?`,
     )
-    .all(match, userId, limit) as Array<{ messageId: string; subject: string; snippet: string }>
+    .all(match, userId, match, userId, limit) as Array<{
+    messageId: string
+    subject: string
+    snippet: string
+  }>
   return rows
 }
 
@@ -954,9 +969,11 @@ function searchQueryParts(userId: string, filters: MessageSearchFilters) {
   if (text) {
     const match = toFtsQuery(text)
     if (!match) return null
-    joins.push('JOIN mail_fts f ON f.message_id = m.id')
-    where.push('mail_fts MATCH ?')
-    params.push(match)
+    where.push(
+      `(m.id IN (SELECT message_id FROM mail_fts WHERE mail_fts MATCH ? AND user_id = ?)
+        OR m.id IN (SELECT message_id FROM attachment_fts WHERE attachment_fts MATCH ? AND user_id = ?))`,
+    )
+    params.push(match, userId, match, userId)
   }
   const from = filters.from?.trim().toLowerCase()
   if (from) {
@@ -1088,6 +1105,8 @@ export function deleteDraftsByMessageId(db: Db, accountId: string, messageId: st
     .all(accountId, messageId) as Array<{ id: string }>
   for (const row of rows) {
     db.prepare('DELETE FROM mail_fts WHERE message_id = ?').run(row.id)
+    db.prepare('DELETE FROM attachment_fts WHERE message_id = ?').run(row.id)
+    db.prepare('DELETE FROM attachment_texts WHERE message_id = ?').run(row.id)
     db.prepare('DELETE FROM messages WHERE id = ?').run(row.id)
   }
   return rows.length
@@ -1209,6 +1228,8 @@ export function updateMessageFlags(
 /** Remove a message row locally (after IMAP move/delete) including FTS + attachments. */
 export function deleteMessageLocal(db: Db, messageId: string): void {
   db.prepare('DELETE FROM mail_fts WHERE message_id = ?').run(messageId)
+  db.prepare('DELETE FROM attachment_fts WHERE message_id = ?').run(messageId)
+  db.prepare('DELETE FROM attachment_texts WHERE message_id = ?').run(messageId)
   db.prepare('DELETE FROM attachments WHERE message_id = ?').run(messageId)
   db.prepare('DELETE FROM messages WHERE id = ?').run(messageId)
 }
@@ -1694,10 +1715,13 @@ export type SnoozeJob = {
   messageId: string
   rfcMessageId: string
   returnPath: string
+  subject: string
   snoozeUntil: number
   createdAt: number
   attempts: number
   lastError: string | null
+  nextAttemptAt: number | null
+  failedAt: number | null
 }
 
 type SnoozeRow = {
@@ -1707,11 +1731,14 @@ type SnoozeRow = {
   message_id: string
   rfc_message_id: string
   return_path: string
+  subject: string | null
   snooze_until: number
   created_at: number
   done_at: number | null
   attempts: number
   last_error: string | null
+  next_attempt_at: number | null
+  failed_at: number | null
 }
 
 function toSnooze(row: SnoozeRow): SnoozeJob {
@@ -1722,10 +1749,13 @@ function toSnooze(row: SnoozeRow): SnoozeJob {
     messageId: row.message_id,
     rfcMessageId: row.rfc_message_id,
     returnPath: row.return_path,
+    subject: row.subject ?? '',
     snoozeUntil: row.snooze_until,
     createdAt: row.created_at,
     attempts: row.attempts,
     lastError: row.last_error,
+    nextAttemptAt: row.next_attempt_at ?? null,
+    failedAt: row.failed_at ?? null,
   }
 }
 
@@ -1738,13 +1768,14 @@ export function createSnooze(
     messageId: string
     rfcMessageId: string
     returnPath: string
+    subject?: string
     snoozeUntil: number
     now: number
   },
 ): SnoozeJob {
   db.prepare(
-    `INSERT INTO snoozes (id, user_id, account_id, message_id, rfc_message_id, return_path, snooze_until, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO snoozes (id, user_id, account_id, message_id, rfc_message_id, return_path, subject, snooze_until, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     input.id,
     input.userId,
@@ -1752,6 +1783,7 @@ export function createSnooze(
     input.messageId,
     input.rfcMessageId,
     input.returnPath,
+    input.subject ?? '',
     input.snoozeUntil,
     input.now,
   )
@@ -1766,8 +1798,10 @@ export function getSnooze(db: Db, id: string): SnoozeJob | undefined {
 export function listDueSnoozes(db: Db, nowMs: number, limit = 25): SnoozeJob[] {
   const rows = db
     .prepare(
-      `SELECT * FROM snoozes WHERE done_at IS NULL AND snooze_until <= ?
-       ORDER BY snooze_until ASC LIMIT ?`,
+      `SELECT * FROM snoozes
+       WHERE done_at IS NULL AND failed_at IS NULL
+         AND COALESCE(next_attempt_at, snooze_until) <= ?
+       ORDER BY COALESCE(next_attempt_at, snooze_until) ASC LIMIT ?`,
     )
     .all(nowMs, limit) as SnoozeRow[]
   return rows.map(toSnooze)
@@ -1783,14 +1817,61 @@ export function listActiveSnoozesForUser(db: Db, userId: string): SnoozeJob[] {
 }
 
 export function markSnoozeDone(db: Db, id: string, nowMs: number): void {
-  db.prepare('UPDATE snoozes SET done_at = ?, last_error = NULL WHERE id = ?').run(nowMs, id)
+  db.prepare(
+    'UPDATE snoozes SET done_at = ?, last_error = NULL, next_attempt_at = NULL WHERE id = ?',
+  ).run(nowMs, id)
 }
 
-export function recordSnoozeFailure(db: Db, id: string, error: string): void {
-  db.prepare('UPDATE snoozes SET attempts = attempts + 1, last_error = ? WHERE id = ?').run(
-    error.slice(0, 300),
-    id,
-  )
+export function recordSnoozeFailure(
+  db: Db,
+  id: string,
+  error: string,
+  nextAttemptAt?: number | null,
+): void {
+  db.prepare(
+    `UPDATE snoozes
+     SET attempts = attempts + 1, last_error = ?, next_attempt_at = ?
+     WHERE id = ?`,
+  ).run(error.slice(0, 300), nextAttemptAt ?? null, id)
+}
+
+/** Stop retrying after the retry cap is reached (retained for UI/history). */
+export function markSnoozeFailed(db: Db, id: string, error: string, nowMs: number): void {
+  db.prepare(
+    `UPDATE snoozes
+     SET attempts = attempts + 1, last_error = ?, failed_at = ?, next_attempt_at = NULL
+     WHERE id = ?`,
+  ).run(error.slice(0, 300), nowMs, id)
+}
+
+/** Cancel an active snooze job after a manual Return now. */
+export function markSnoozeReturned(db: Db, id: string, nowMs: number): void {
+  markSnoozeDone(db, id, nowMs)
+}
+
+/** Find the most recent restored/current message id for a snooze's RFC Message-ID. */
+export function findMessageIdByRfcIdForUser(
+  db: Db,
+  userId: string,
+  accountId: string,
+  rfcMessageId: string,
+): string | null {
+  const rows = db
+    .prepare(
+      `SELECT m.id, m.message_id FROM messages m
+       JOIN accounts a ON a.id = m.account_id
+       WHERE a.user_id = ? AND m.account_id = ?
+       ORDER BY m.updated_at DESC LIMIT 200`,
+    )
+    .all(userId, accountId) as Array<{ id: string; message_id: string | null }>
+  const norm = (value: string | null | undefined): string => {
+    if (!value) return ''
+    const angle = /<([^<>]+)>/.exec(value)
+    return (angle?.[1] ?? value).trim().toLowerCase()
+  }
+  const target = norm(rfcMessageId)
+  if (!target) return null
+  return rows.find((row) => norm(row.message_id) === target)?.id ?? null
 }
 
 export function listAttachmentsForMessage(db: Db, messageId: string): Attachment[] {
@@ -1811,14 +1892,17 @@ export function replaceAttachments(
     contentId: string | null
     partId: string | null
     storedPath: string | null
+    cachedAt?: number | null
   }>,
 ): void {
   const tx = db.transaction(() => {
+    db.prepare('DELETE FROM attachment_fts WHERE message_id = ?').run(messageId)
+    db.prepare('DELETE FROM attachment_texts WHERE message_id = ?').run(messageId)
     db.prepare('DELETE FROM attachments WHERE message_id = ?').run(messageId)
     const insert = db.prepare(
       `INSERT INTO attachments
-         (id, message_id, filename, content_type, size_bytes, content_id, part_id, stored_path)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, message_id, filename, content_type, size_bytes, content_id, part_id, stored_path, cached_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     for (const att of input) {
       insert.run(
@@ -1830,10 +1914,110 @@ export function replaceAttachments(
         att.contentId,
         att.partId,
         att.storedPath,
+        att.cachedAt ?? null,
       )
     }
   })
   tx()
+}
+
+/** Mark an attachment's cached binary path + last-used timestamp. */
+export function setAttachmentCache(
+  db: Db,
+  attachmentId: string,
+  storedPath: string | null,
+  cachedAt: number | null,
+): void {
+  db.prepare('UPDATE attachments SET stored_path = ?, cached_at = ? WHERE id = ?').run(
+    storedPath,
+    cachedAt,
+    attachmentId,
+  )
+}
+
+/** Drop an attachment binary from cache while keeping metadata + text index. */
+export function clearAttachmentCache(db: Db, attachmentId: string): void {
+  db.prepare('UPDATE attachments SET stored_path = NULL, cached_at = NULL WHERE id = ?').run(
+    attachmentId,
+  )
+}
+
+export type CachedAttachmentRow = Attachment & { accountId: string; userId: string }
+
+/** Cached binary attachments (oldest/least-recently-cached first) for pruning. */
+export function listCachedAttachments(db: Db): CachedAttachmentRow[] {
+  const rows = db
+    .prepare(
+      `SELECT att.*, m.account_id AS account_id, a.user_id AS user_id
+       FROM attachments att
+       JOIN messages m ON m.id = att.message_id
+       JOIN accounts a ON a.id = m.account_id
+       WHERE att.stored_path IS NOT NULL
+       ORDER BY COALESCE(att.cached_at, 0) ASC, att.rowid ASC`,
+    )
+    .all() as Array<AttachmentRow & { account_id: string; user_id: string }>
+  return rows.map((row) => ({
+    ...toAttachment(row),
+    accountId: row.account_id,
+    userId: row.user_id,
+  }))
+}
+
+/**
+ * Store extracted attachment text + FTS row (M9). Called when a body is fetched
+ * or an attachment is re-downloaded; pruned binaries do not remove this row.
+ */
+export function indexAttachmentText(
+  db: Db,
+  input: {
+    attachmentId: string
+    messageId: string
+    userId: string
+    filename: string
+    text: string
+    nowMs: number
+  },
+): void {
+  const tx = db.transaction(() => {
+    db.prepare('DELETE FROM attachment_fts WHERE attachment_id = ?').run(input.attachmentId)
+    db.prepare(
+      `INSERT INTO attachment_texts (attachment_id, message_id, user_id, filename, content_text, indexed_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(attachment_id) DO UPDATE SET
+         message_id = excluded.message_id,
+         user_id = excluded.user_id,
+         filename = excluded.filename,
+         content_text = excluded.content_text,
+         indexed_at = excluded.indexed_at`,
+    ).run(
+      input.attachmentId,
+      input.messageId,
+      input.userId,
+      input.filename,
+      input.text,
+      input.nowMs,
+    )
+    db.prepare(
+      `INSERT INTO attachment_fts (attachment_id, message_id, user_id, filename, content_text)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(input.attachmentId, input.messageId, input.userId, input.filename, input.text)
+  })
+  tx()
+}
+
+/** Attachment text rows for one message (tests / search hints). */
+export function listAttachmentTextsForMessage(
+  db: Db,
+  messageId: string,
+): Array<{ attachmentId: string; filename: string; contentText: string }> {
+  const rows = db
+    .prepare('SELECT attachment_id, filename, content_text FROM attachment_texts WHERE message_id = ?')
+    .all(messageId) as Array<{ attachment_id: string; filename: string; content_text: string }>
+  return rows.map((row) => ({
+    attachmentId: row.attachment_id,
+    filename: row.filename,
+    contentText: row.content_text,
+  }))
 }
 
 /** Resolve an attachment only if its message belongs to one of the user's accounts. */

@@ -1,5 +1,7 @@
 package dev.xeroneon.mailx.ui.screens
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.text.Html
 import android.text.method.LinkMovementMethod
 import android.util.TypedValue
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -82,6 +85,7 @@ import dev.xeroneon.mailx.ui.components.MxAvatar
 import dev.xeroneon.mailx.ui.theme.LocalMx
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 @Composable
 fun MailScreen(controller: MailXController) {
@@ -166,6 +170,20 @@ fun MailScreen(controller: MailXController) {
                     }
                 }
             }
+            if (controller.offlineCacheActive) {
+                Text(
+                    "Offline — showing cached folders, messages and opened messages.",
+                    color = colors.textMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.surface)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                )
+            }
             controller.sentNotice?.let { notice ->
                 Text(
                     notice,
@@ -199,6 +217,8 @@ fun MailScreen(controller: MailXController) {
                         onDelete = { controller.deleteSelectedAsync() },
                         onMove = { controller.openMovePicker() },
                         onSnooze = { minutes -> controller.snoozeSelectedAsync(minutes) },
+                        onSnoozeUntil = { millis -> controller.snoozeSelectedUntilAsync(millis) },
+                        onUnsnooze = { controller.unsnoozeSelectedAsync() },
                         onDownloadAttachment = { att -> controller.downloadAttachmentAsync(att) },
                         onOpenMessage = { id -> controller.openMessageAsync(id) },
                     )
@@ -902,10 +922,13 @@ private fun ReaderView(
     onDelete: () -> Unit,
     onMove: () -> Unit,
     onSnooze: (Int) -> Unit,
+    onSnoozeUntil: (Long) -> Unit,
+    onUnsnooze: () -> Unit,
     onDownloadAttachment: (dev.xeroneon.mailx.data.AttachmentDto) -> Unit,
     onOpenMessage: (String) -> Unit,
 ) {
     val colors = LocalMx.current
+    val context = LocalContext.current
     var snoozeOpen by remember { mutableStateOf(false) }
     val dateMs = MailRules.parseIsoMs(detail.date)
     val sender = detail.from.firstOrNull()
@@ -993,7 +1016,9 @@ private fun ReaderView(
                     onClick = onDelete,
                 )
                 ReaderChip(label = "Move…", onClick = onMove)
-                if (folderRole != "snooze") {
+                if (folderRole == "snooze") {
+                    ReaderChip(label = "Return now", primary = true, onClick = onUnsnooze)
+                } else {
                     ReaderChip(label = "Snooze…", onClick = { snoozeOpen = true })
                 }
             }
@@ -1019,6 +1044,42 @@ private fun ReaderView(
                                 ) {
                                     Text(label, color = colors.text, fontSize = 14.sp, modifier = Modifier.fillMaxWidth())
                                 }
+                            }
+                            TextButton(
+                                onClick = {
+                                    snoozeOpen = false
+                                    val now = Calendar.getInstance()
+                                    DatePickerDialog(
+                                        context,
+                                        { _, year, month, day ->
+                                            TimePickerDialog(
+                                                context,
+                                                { _, hour, minute ->
+                                                    val picked = Calendar.getInstance().apply {
+                                                        set(year, month, day, hour, minute, 0)
+                                                        set(Calendar.MILLISECOND, 0)
+                                                    }
+                                                    onSnoozeUntil(picked.timeInMillis)
+                                                },
+                                                now.get(Calendar.HOUR_OF_DAY),
+                                                now.get(Calendar.MINUTE),
+                                                false,
+                                            ).show()
+                                        },
+                                        now.get(Calendar.YEAR),
+                                        now.get(Calendar.MONTH),
+                                        now.get(Calendar.DAY_OF_MONTH),
+                                    ).show()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    "Custom date & time…",
+                                    color = colors.accentStrong,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     },

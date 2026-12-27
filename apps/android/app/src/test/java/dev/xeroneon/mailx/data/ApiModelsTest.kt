@@ -153,4 +153,28 @@ class ApiModelsTest {
         assertEquals("Pixel 9", sessions.sessions.single().deviceName)
         assertEquals(false, sessions.sessions.single().current)
     }
+
+    @Test
+    fun m9SnoozeUntilAndUnsnoozeModels() {
+        val untilOnly = ApiJson.encodeToString(
+            SnoozeRequest.serializer(),
+            SnoozeRequest(until = "2026-12-30T09:00:00.000Z"),
+        )
+        assertTrue(untilOnly, untilOnly.contains("\"until\":\"2026-12-30T09:00:00.000Z\""))
+        assertTrue(untilOnly, !untilOnly.contains("\"minutes\""))
+
+        val minutesOnly = ApiJson.encodeToString(
+            SnoozeRequest.serializer(),
+            SnoozeRequest(minutes = 60),
+        )
+        assertTrue(minutesOnly, minutesOnly.contains("\"minutes\":60"))
+        assertTrue(minutesOnly, !minutesOnly.contains("\"until\""))
+
+        val unsnoozed = ApiJson.decodeFromString(
+            UnsnoozeResult.serializer(),
+            """{"returned":true,"folderId":"fld_inbox"}""",
+        )
+        assertEquals(true, unsnoozed.returned)
+        assertEquals("fld_inbox", unsnoozed.folderId)
+    }
 }

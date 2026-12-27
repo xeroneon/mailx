@@ -332,10 +332,18 @@ export const apiDeleteTemplate = (id: string) =>
     method: 'DELETE',
   })
 
-export const apiSnoozeMessage = (messageId: string, minutes: number) =>
+export type SnoozeInput = { minutes?: number; until?: string }
+
+export const apiSnoozeMessage = (messageId: string, input: SnoozeInput) =>
   apiRequest<{ snoozed: true; snoozeUntil: string }>(
     `/api/v1/messages/${encodeURIComponent(messageId)}/snooze`,
-    { method: 'POST', body: JSON.stringify({ minutes }) },
+    { method: 'POST', body: JSON.stringify(input) },
+  )
+
+export const apiUnsnoozeMessage = (messageId: string) =>
+  apiRequest<{ returned: true; folderId: string | null }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}/unsnooze`,
+    { method: 'POST', body: '{}' },
   )
 
 export const apiExportData = () => apiRequest<unknown>('/api/v1/export')

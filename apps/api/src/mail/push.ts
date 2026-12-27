@@ -26,6 +26,15 @@ export type PushPayload = {
   url: string
 }
 
+export type SnoozePushEvent = {
+  userId: string
+  accountId: string
+  jobId: string
+  messageId: string
+  subject: string
+  error?: string
+}
+
 export type PushFetch = (
   input: string,
   init?: {
@@ -207,6 +216,87 @@ export class PushNotifier {
         title: asciiHeader('MailX · Test notification'),
         tags: 'email,white_check_mark',
       })
+      if (ok) sent += 1
+      else failed += 1
+    }
+    return { sent, failed }
+  }
+
+  /**
+   * Tell the user a snoozed message came back (M9). Respects the global push
+   * toggle but bypasses quiet hours because the user chose this time.
+   */
+  async notifySnoozeReturned(event: SnoozePushEvent): Promise<{ sent: number; failed: number }> {
+    const prefs = getNotificationPrefs(this.db, event.userId)
+    if (!prefs.enabled) return { sent: 0, failed: 0 }
+    const endpoints = listPushEndpoints(this.db, event.userId)
+    if (endpoints.length === 0) return { sent: 0, failed: 0 }
+    const subject = event.subject || 'Snoozed message'
+    const payload: PushPayload = {
+      title: 'Snoozed mail returned',
+      message: subject,
+      messageId: event.messageId,
+      accountId: event.accountId,
+      url: event.messageId
+        ? `${this.publicUrl}/?message=${encodeURIComponent(event.messageId)}`
+        : this.publicUrl,
+    }
+    return this.fanoutSnooze(event, endpoints, payload, {
+      key: `snooze-return:${event.jobId}`,
+      title: 'MailX · Snoozed mail returned',
+      tags: 'alarm_clock,email',
+    })
+  }
+
+  /** Alert once when a snooze could not be restored after the retry cap. */
+  async notifySnoozeFailed(event: SnoozePushEvent): Promise<{ sent: number; failed: number }> {
+    const prefs = getNotificationPrefs(this.db, event.userId)
+    if (!prefs.enabled) return { sent: 0, failed: 0 }
+    const endpoints = listPushEndpoints(this.db, event.userId)
+    if (endpoints.length === 0) return { sent: 0, failed: 0 }
+    const subject = event.subject || 'A snoozed message'
+    const reason = event.error?.slice(0, 120) || 'unknown error'
+    const payload: PushPayload = {
+      title: 'Snooze return failed',
+      message: `${subject} — ${reason}`,
+      messageId: '',
+      accountId: event.accountId,
+      url: this.publicUrl,
+    }
+    return this.fanoutSnooze(event, endpoints, payload, {
+      key: `snooze-fail:${event.jobId}`,
+      title: 'MailX · Snooze return failed',
+      tags: 'warning,email',
+    })
+  }
+
+  private async fanoutSnooze(
+    event: SnoozePushEvent,
+    endpoints: PushEndpoint[],
+    payload: PushPayload,
+    extraHeaders: { key: string; title: string; tags: string },
+  ): Promise<{ sent: number; failed: number }> {
+    const ts = this.now()
+    let sent = 0
+    let failed = 0
+    for (const endpoint of endpoints) {
+      const deliveryId = newId('dlv')
+      if (
+        !claimPushDelivery(this.db, {
+          id: deliveryId,
+          userId: event.userId,
+          endpointId: endpoint.id,
+          messageId: extraHeaders.key,
+          sentAt: ts,
+        })
+      ) {
+        continue
+      }
+      const ok = await this.post(endpoint, payload, {
+        title: asciiHeader(extraHeaders.title),
+        tags: extraHeaders.tags,
+      })
+      markPushDelivery(this.db, deliveryId, ok)
       if (ok) sent += 1
       else failed += 1
     }

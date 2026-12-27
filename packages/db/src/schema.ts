@@ -108,7 +108,8 @@ export const SCHEMA_SQL: string[] = [
     size_bytes INTEGER NOT NULL DEFAULT 0,
     content_id TEXT,
     part_id TEXT,
-    stored_path TEXT
+    stored_path TEXT,
+    cached_at INTEGER
   )`,
   `CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments(message_id)`,
   // Standalone FTS5 index; rows are written by indexMessage() alongside the
@@ -123,6 +124,30 @@ export const SCHEMA_SQL: string[] = [
     body_text,
     tokenize = 'unicode61'
   )`,
+  // M9: attachment text index + cache metadata. Extracted text survives binary
+  // cache pruning so search still finds messages by attachment contents.
+  `CREATE TABLE IF NOT EXISTS attachment_texts (
+    attachment_id TEXT PRIMARY KEY REFERENCES attachments(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    filename TEXT NOT NULL DEFAULT '',
+    content_text TEXT NOT NULL DEFAULT '',
+    indexed_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_attachment_texts_message ON attachment_texts(message_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_attachment_texts_user ON attachment_texts(user_id)`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS attachment_fts USING fts5(
+    attachment_id UNINDEXED,
+    message_id UNINDEXED,
+    user_id UNINDEXED,
+    filename,
+    content_text,
+    tokenize = 'unicode61'
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS attachment_texts_fts_delete
+     AFTER DELETE ON attachment_texts BEGIN
+       DELETE FROM attachment_fts WHERE attachment_id = old.attachment_id;
+     END`,
   // M4: UnifiedPush endpoints registered by Android distributors (one row per
   // app instance), per-user notification preferences and delivery dedupe.
   `CREATE TABLE IF NOT EXISTS push_endpoints (
@@ -192,11 +217,14 @@ export const SCHEMA_SQL: string[] = [
     message_id TEXT NOT NULL,
     rfc_message_id TEXT NOT NULL,
     return_path TEXT NOT NULL DEFAULT 'INBOX',
+    subject TEXT NOT NULL DEFAULT '',
     snooze_until INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
     done_at INTEGER,
     attempts INTEGER NOT NULL DEFAULT 0,
-    last_error TEXT
+    last_error TEXT,
+    next_attempt_at INTEGER,
+    failed_at INTEGER
   )`,
   `CREATE INDEX IF NOT EXISTS idx_snoozes_due ON snoozes(done_at, snooze_until)`,
   `CREATE INDEX IF NOT EXISTS idx_snoozes_user ON snoozes(user_id, done_at)`,
