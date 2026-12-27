@@ -6,9 +6,9 @@ A self-hosted mail client for your **Zoho Mail** mailbox: a fast web app and a
 native Android app, backed by a MailX server that syncs Zoho over IMAP/SMTP
 into a local indexed store. No Big Tech mail UI, no Google push.
 
-**Status: M7 complete — server 2.1.0, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
+**Status: M8 complete — server 2.2.0, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
 Signed APK:
-[`mailx-native-v1.4.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
+[`mailx-native-v1.5.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
 
 ## Features
@@ -33,6 +33,11 @@ Signed APK:
   and switch the active account.
 - **Lists:** cursor pagination ("Load more messages") in folder views and
   search on web and Android.
+- **Security & hardening:** login/signup rate limiting with temporary lockout,
+  read-only + expiring personal API tokens, active browser/device session list
+  with per-session sign-out, CSP + HSTS + `nosniff`/`DENY` headers, and
+  encrypted offsite backups of the MailX database (plus cached attachments)
+  with a tested restore.
 - **Settings:** per-user signature, theme (system/dark/light), notifications,
   API tokens, templates, and export/import of settings + templates as JSON
   (never includes passwords, sessions or token hashes).
@@ -89,7 +94,7 @@ be revoked individually.
   forward with the conversation view and a card-based full-screen reader;
   system Back returns from message/drawer/composer; closing the composer
   auto-saves drafts. Signed releases go to
-  Forgejo `xeroneon/mailx-releases`; v1.4.0 is the latest release there.
+  Forgejo `xeroneon/mailx-releases`; v1.5.0 is the latest release there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,

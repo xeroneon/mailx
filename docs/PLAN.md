@@ -6,17 +6,18 @@ Android app (Kotlin/Compose), both backed by a MailX server that talks to
 Zoho over **IMAP + SMTP** and keeps a local indexed mail store so search,
 reading and the phone are fast and not throttled by Zoho.
 
-Status: **M7 complete (server 2.1.0)** — live at `https://mail.xeroneon.dev`
-on Egghead (`192.168.1.108`) docker. M0–M6 complete (auth, Zoho IMAP sync,
+Status: **M8 complete (server 2.2.0)** — live at `https://mail.xeroneon.dev`
+on Egghead (`192.168.1.108`) docker. M0–M7 complete (auth, Zoho IMAP sync,
 sanitized reader, SMTP send, threading, IMAP drafts, FTS5 search, bulk
 organization, UnifiedPush ntfy notifications, settings/signature/theme,
 contacts, multiple accounts, keyboard shortcuts, PWA offline shell, mobile
-drawer; M6 API tokens/templates/snooze/export/import/security headers).
-M7 complete: outgoing attachments (`POST /uploads` raw binary + MIME in
-send/drafts), cursor pagination for folders & search with "Load more" on web
-and Android, template editing in both UIs, Android JSON import. Native Android
-v1.4.0 on Forgejo `xeroneon/mailx-releases`. Next: M8 production hardening
-(backups/restore, monitoring, rate limiting, CSP/HSTS, sessions UI).
+drawer; M6 API tokens/templates/snooze/export/import/security headers; M7
+attachments/pagination/template edit/Android import). M8 complete: auth rate
+limit + lockout, API token read-only scope + expiry, active sessions list /
+revoke, CSP + HSTS at proxy, health `time` server clock, encrypted offsite
+backup of MailX DB + attachments (restore-drilled), Uptime Kuma health
+monitor + 15-minute sync-freshness watchdog. Native Android v1.5.0 on Forgejo
+`xeroneon/mailx-releases`. Next: M9 reliability & notifications.
 
 Repo: Forgejo `xeroneon/mailx` (+ public GitHub mirror `xeroneon/mailx`,
 AGPL-3.0). Android releases: Forgejo `xeroneon/mailx-releases` (Obtainium).
@@ -214,7 +215,7 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
 | **M5 polish** | PWA/offline, contacts autocomplete from history, signatures/settings, multiple accounts, keyboard shortcuts (j/k/c/r/e), dark/light + mobile responsive pass | **DONE** |
 | **M6 hardening / extras** | self-host docs + public release, optional Zoho REST API transport, app passwords/API tokens, templates/snooze, import/export | **DONE** (Zoho REST transport remains optional/unimplemented; IMAP/SMTP is the transport) |
 | **M7 mail completeness** | outgoing attachments (upload + SMTP MIME + drafts), folder/search pagination ("Load more"), template editing in web + Android, Android JSON import | **DONE** |
-| **M8 production hardening** | encrypted offsite backup of `mailx.db` (+ cached files) + restore drill, Uptime Kuma + sync-staleness alerts, login/signup rate limiting + lockout, CSP/HSTS, token expiry/read-only scope, active-sessions list/revoke UI | PLANNED |
+| **M8 production hardening** | encrypted offsite backup of `mailx.db` (+ cached files) + restore drill, Uptime Kuma + sync-staleness alerts, login/signup rate limiting + lockout, CSP/HSTS, token expiry/read-only scope, active-sessions list/revoke UI | **DONE** |
 | **M9 reliability & notifications** | snooze-return push, snooze "Return now" + custom date/time + retry cap/alerts, offline read cache (PWA + Android), attachment cache pruning + attachment text search | PLANNED |
 | **M10 power features** | custom folders/labels + filters/rules, rich-text/HTML compose + inline images, undo-send + scheduled send, passkeys/2FA, mbox/eml import | PLANNED |
 
