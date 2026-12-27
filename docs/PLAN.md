@@ -148,6 +148,11 @@ M5 adds: `GET/PUT /settings` `{signature, theme: system|dark|light}`,
 `POST /uploads?filename=&type=` (raw `application/octet-stream`, 10 MB/file,
 5 files / 20 MB per message; staged upload id referenced as
 `attachments: [{uploadId}]` on `/messages/send` and `/drafts`).
+M8 adds: `GET /auth/sessions` (`{sessions:[{..., current}]}`),
+`DELETE /auth/sessions/:id`; API tokens accept optional `scope`
+(`full|read_only`) + `expiresInDays` (1..365), list includes `scope` and
+`expiresAt`; `GET /health` includes server `time`. Login/signup return 429
+`rate_limited` + `Retry-After` after configured attempts/lockout.
 M6 adds: `GET/POST /tokens`, `DELETE /tokens/:id`; `GET/POST /templates`,
 `PATCH/DELETE /templates/:id`; `POST /messages/:id/snooze {minutes}`,
 `GET /snoozes`; `GET /export`, `POST /import`. API tokens authenticate with

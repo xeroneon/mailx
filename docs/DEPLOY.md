@@ -233,6 +233,64 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
   UI updated; browser synthetic File attachment chip appeared + removed.
   Android v1.4.0 built from M7 commit; JVM tests 17/17.
 
+## M8 implementation notes (live 2026-12-27, server 2.2.0)
+- Auth throttle: in-memory `AuthRateLimiter` (email bucket `MAILX_AUTH_MAX_ATTEMPTS`
+  default 10, IP bucket `MAILX_AUTH_IP_MAX_ATTEMPTS` default 30; window
+  `MAILX_AUTH_WINDOW_MS` 15m, lockout `MAILX_AUTH_LOCKOUT_MS` 15m). Login failures
+  count both buckets, success resets both; signup counts IP failures; 429
+  `rate_limited` + `Retry-After`. Counters reset on API process restart.
+  Verified live: 11th bad login for a bogus email → 429 `Retry-After: 900`.
+- API tokens: additive columns `api_tokens.scope` (default `full`) and
+  `expires_at` (via `ensureColumn`). Create accepts optional `scope`
+  (`full|read_only`) and `expiresInDays` (1..365); list/response expose both.
+  Expired/revoked → 401. `finish()` in `auth.ts` rejects non-GET/HEAD/OPTIONS
+  with a read-only token → 403 `forbidden` "This API token is read-only."
+  Verified live: read-only GET `/auth/me` 200, POST `/auth/logout` 403.
+- Sessions: `GET /auth/sessions` returns `{sessions:[{...sessionInfo,current}]}`
+  for active (not revoked, unexpired) browser/device sessions; `DELETE
+  /auth/sessions/:id` revokes another session (current → 400; foreign → 404).
+  Web Settings "Signed-in sessions" + Android Settings card list sessions and
+  sign out others. Synthetic API-token sessions are not rows here (manage in API
+  tokens). Client DTO named `SessionEntryDto` in Kotlin to avoid clashing with
+  auth `SessionDto`. Web future expiries use `formatShortDate(Date.parse(...))`
+  (relative formatter says "just now" for future dates — fixed).
+- Proxy (`docker/proxy.mjs`) adds CSP (`default-src 'self'; script/style allow
+  'unsafe-inline'` for TanStack hydration; `object-src 'none'`, `frame-ancestors
+  'none'`, etc.), HSTS `max-age=31536000; includeSubDomains` + existing headers
+  to every response (including 502 fallback; CSP omitted on `/api/*`). Live
+  headers verified on `/`. Health now returns `time` (server clock ISO) —
+  contract fixture/test updated; watchdog compares `lastSyncAt` to that because
+  Egghead's clock is ~2 min ahead of this VM and Cloudflare's `Date` masked it.
+- Backups/monitoring (`~/homelab/backup/offsite_backup.sh` stage 4e): ssh to
+  Egghead/Tower runs a remote `sh -s` heredoc that invokes inside the container
+  `node --input-type=module -e` with better-sqlite3 `.backup()` (cwd
+  `/app/packages/db`) producing `/data/mailx-backup.sqlite`, then tars
+  `mailx-backup.sqlite attachments` to stdout (uploads excluded; trap removes
+  snapshot file) → restic `--stdin --stdin-filename mailx-data.tar --tag
+  mailx-data`. Snapshot `c1d6cdb3` created and restored into scratch: integrity
+  ok, 409 messages, 1 account, 1 attachment file; freshness watchdog
+  (`~/.hermes/scripts/offsite_backup_freshness.sh`) now alerts if mailx-data
+  >48h. Full nightly script not rerun; only stage 4e exercised.
+- Uptime Kuma: HTTP monitor id 91 `mail.xeroneon.dev health` in group 87
+  (Public HTTPS), URL `https://mail.xeroneon.dev/api/v1/health`, 60s interval,
+  accepted `200-299`, notification 1. First beat UP. Added via socket.io over
+  SSH forward port 13001 to brion-vps; tunnel killed after.
+- Sync watchdog: `~/.hermes/scripts/mailx_watchdog.py` logs in with
+  `~/.hermes/secrets/mailx-account.json`, checks each account `lastSyncError`
+  and `lastSyncAt` vs `/health.time` (fallback HTTP Date) with limit
+  `MAILX_SYNC_MAX_AGE_S` default 900s; silent healthy, else prints ALERT and
+  calls `notify_done.sh` (suppressed by `--no-push`). Cron job `mailx-watchdog`
+  id `2763b16fe071`, every 15m, no_agent, deliver local, script
+  `mailx_watchdog.py` (Python runs .py via interpreter; direct run works).
+  Tested healthy silent, stale alert with `MAILX_SYNC_MAX_AGE_S=1` (after
+  server-time fix), and bad credentials branch. Host clock skew gotcha fixed
+  via health `time`.
+- Tests: 94 TS (api 53, others 41), Android JVM 18/18. UI under CSP verified:
+  open Settings, sessions list/revoke (test device row removed), create
+  read-only 30d token via selects, revoke token. Old browser sessions from
+  automated tests remain in the account (user can "Sign out all other
+  sessions"); device sessions preserved.
+
 ## First-run / clean-slate bootstrap (if ever rebuilding)
 
 1. Start the container with a fresh `/data` and `MAILX_ALLOW_SIGNUP=true`.
