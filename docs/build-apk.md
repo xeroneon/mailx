@@ -5,12 +5,15 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.5.0 latest (`android-v1.5.0`, release id 188) — M8 production hardening.**
-`mailx-native-v1.5.0.apk` (8,309,190 bytes, SHA-256
-`5a4c4b76c2fea6736111564a522edb79d90278c93c18a3c6990f2146cc6c4196`,
-versionCode 10500, 18/18 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.5.0`
-— token scope/expiry controls, signed-in sessions list + sign-out.
+**Status: v1.6.0 latest (`android-v1.6.0`, release id 189) — M9 reliability & notifications.**
+`mailx-native-v1.6.0.apk` (8,325,574 bytes, SHA-256
+`bd4b8ae7723e706ef891c51b61839eb80ee1e00f7fe9fa64ede2735562ee0e65`,
+versionCode 10600, 21/21 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.6.0`
+— custom snooze date/time, Return now, offline read cache, cached offline search.
+v1.5.0 (id 188) M8 production hardening (token scope/expiry, signed-in sessions)
+— 8,309,190 bytes, SHA-256
+`5a4c4b76c2fea6736111564a522edb79d90278c93c18a3c6990f2146cc6c4196`.
 v1.4.0 (id 186) M7 mail completeness (composer attachments, Load more
 pagination, template editing, JSON import) — 8,292,806 bytes, SHA-256
 `a0273e734d763a239ddaf0784251b8ae9a5a923e5a7fd417f8738dac2546542c`.

@@ -291,6 +291,72 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
   automated tests remain in the account (user can "Sign out all other
   sessions"); device sessions preserved.
 
+## M9 implementation notes (live 2026-12-27, server 2.3.0)
+- Snooze API: `POST /messages/:id/snooze` accepts `{until: ISO}` or `{minutes}`
+  (validated future, max 366d; minutes 1..525600). `POST /messages/:id/unsnooze`
+  moves a message in role `snooze` back to the job's return path/INBOX, cancels
+  the job (`markSnoozeReturned`), deletes local row, syncs. `/snoozes` now
+  includes `subject`, `attempts`, `lastError`, `failed`.
+- Snooze schema columns: `subject`, `next_attempt_at`, `failed_at` (plus old
+  `attempts`, `last_error`). SnoozeEngine options `notifier`, `maxAttempts`
+  (default 5), `backoffMs` (60s doubling, cap 30m). Failure increments attempts
+  and schedules `next_attempt_at`; at cap `markSnoozeFailed` sets `failed_at`
+  and a single `notifySnoozeFailed`. On restore it awaits `onRestored` (index
+  syncs the account), resolves the new local id via
+  `findMessageIdByRfcIdForUser`, then sends `notifySnoozeReturned` with that
+  id for deep-link. PushNotifier methods respect `prefs.enabled`, bypass quiet
+  hours, dedupe via `push_deliveries` keys `snooze-return:<job>` /
+  `snooze-fail:<job>`.
+- Attachment cache: schema `attachments.cached_at`; `replaceAttachments` sets it
+  when detail body fetched; `setAttachmentCache` touches on download. New
+  `mail/attachment-cache.ts`: `extractAttachmentText` supports text-like MIME /
+  extensions + HTML via sanitizeMailHtml+htmlToText (PDF/office not extracted;
+  filenames of ALL attachments indexed via empty-text row), 
+  `pruneAttachmentCache` expires by `MAILX_ATTACHMENT_CACHE_TTL_DAYS` (30),
+  enforces `MAILX_ATTACHMENT_CACHE_MAX_MB` (500) oldest-cached-first, clears
+  `stored_path`, and sweeps orphan files >1h old via `attachmentsDir`; runs at
+  startup + hourly in index and opportunistically on detail/download.
+  Download endpoint re-fetches body if cache missing, matches partId or
+  filename/type/size, restores same attachment id path, re-indexes text.
+- Attachment text search: new `attachment_texts` + FTS5 `attachment_fts`
+  (attachment_id/message_id/user_id unindexed, filename, content_text) + delete
+  trigger; cleanup in deleteMessageLocal/clearFolderMessages/drafts. Search
+  query builder now ORs message `mail_fts` and `attachment_fts` subqueries by
+  user; counts use same WHERE. Search snippet still message snippet.
+- Web offline SW v3 (`public/sw.js`, register `?v=3`): caches generic `/` nav
+  HTML (SSR shell only), shell assets, API GET network-first in `mailx-api-v3`
+  (160 entries, skips sessions/tokens), media in `mailx-media-v3` (attachments
+  <=5 MB, 40 entries), PRIVATE caches cleared on successful login/signup/logout
+  POST; offline with no cache returns 503 JSON envelope `offline_no_cache`.
+  Offline banner wording updated.
+- Android offline cache: new pure `data/OfflineCache.kt` JSON file
+  (`mailx-offline-cache.json`, 100 summaries/folder, 80 details, 100 detail
+  fields include attachments metadata; `search` over summaries + bodies +
+  filename); `ApiResult.Err` now carries optional HTTP `status` so `start()`
+  clears token only on 401 and otherwise boots from cached me/accounts/folders/
+  messages; loadAccounts/loadFolders/loadMessages/openMessage/search fall back
+  to cache and set `offlineCacheActive`; successful network loads refresh cache;
+  sign-out and new sign-in clear it; MailScreen shows offline banner.
+  Attachments themselves still need network on Android; offline search only
+  cached content.
+- Snooze/UI: web detail has custom datetime-local + "Snooze until" and Return
+  now when folder role snooze; Android AlertDialog custom date then time pickers
+  and Return now chip; both hide snooze controls on snoozed messages. Web
+  future expiry dates still formatted via formatShortDate(Date.parse(...)).
+- Tests: API 58 (incl 5 M9: custom until/return-now, retry/backoff/failure
+  alert/return event, push payload dedupe+quiet-bypass, attachment text search
+  incl HTML/filename/prune/re-fetch, aged expiry); TS total 99. Android JVM 21
+  (OfflineCache roundtrip/search/cap 80 + M9 snooze/unsnooze models). Live:
+  sent attachment with keyword, search by keyword + filename found it; custom
+  `until` +3h → Snoozed; Return now → inbox + jobs empty; 1m snooze auto-returned
+  in 84s (log job `snz_a1081ed5…` restored); web offline reload with network
+  disabled showed title/sidebar/50 cached rows/offline banner, auth/me 200 from
+  cache, and opened cached message body; online restore + logout cleared caches.
+- Android v1.6.0 (`android-v1.6.0`, release id 189, asset 170, 8,325,574 B,
+  SHA-256 `bd4b8ae7723e706ef891c51b61839eb80ee1e00f7fe9fa64ede2735562ee0e65`,
+  versionCode 10600, 21/21 JVM), anonymous download verified. Physical-device
+  offline/date-picker manual checks remain; web media cache wiring not live-drilled.
+
 ## First-run / clean-slate bootstrap (if ever rebuilding)
 
 1. Start the container with a fresh `/data` and `MAILX_ALLOW_SIGNUP=true`.

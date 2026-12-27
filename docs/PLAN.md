@@ -6,18 +6,17 @@ Android app (Kotlin/Compose), both backed by a MailX server that talks to
 Zoho over **IMAP + SMTP** and keeps a local indexed mail store so search,
 reading and the phone are fast and not throttled by Zoho.
 
-Status: **M8 complete (server 2.2.0)** — live at `https://mail.xeroneon.dev`
-on Egghead (`192.168.1.108`) docker. M0–M7 complete (auth, Zoho IMAP sync,
-sanitized reader, SMTP send, threading, IMAP drafts, FTS5 search, bulk
-organization, UnifiedPush ntfy notifications, settings/signature/theme,
-contacts, multiple accounts, keyboard shortcuts, PWA offline shell, mobile
-drawer; M6 API tokens/templates/snooze/export/import/security headers; M7
-attachments/pagination/template edit/Android import). M8 complete: auth rate
-limit + lockout, API token read-only scope + expiry, active sessions list /
-revoke, CSP + HSTS at proxy, health `time` server clock, encrypted offsite
-backup of MailX DB + attachments (restore-drilled), Uptime Kuma health
-monitor + 15-minute sync-freshness watchdog. Native Android v1.5.0 on Forgejo
-`xeroneon/mailx-releases`. Next: M9 reliability & notifications.
+Status: **M9 complete (server 2.3.0, Android v1.6.0)** — live at
+`https://mail.xeroneon.dev` on Egghead (`192.168.1.108`) docker. M0–M8
+complete (auth, Zoho IMAP sync, reader, threading, drafts, FTS5 search, bulk
+organization, UnifiedPush ntfy, settings, contacts, accounts, shortcuts/PWA,
+M6 tokens/templates/snooze/export, M7 attachments/pagination/template edit/
+Android import, M8 rate limits/token scope+sessions/CSP+HSTS/backups+monitoring).
+M9 complete: snooze `until` custom time + Return now + auto-return push,
+bounded snooze retries with failure alert, offline read cache (web SW v3 +
+Android JSON cache), attachment cache pruning/LRU + orphan sweep + on-demand
+refetch, attachment text/filename search (FTS5). Native Android v1.6.0 on
+Forgejo `xeroneon/mailx-releases`. Next: M10 power features.
 
 Repo: Forgejo `xeroneon/mailx` (+ public GitHub mirror `xeroneon/mailx`,
 AGPL-3.0). Android releases: Forgejo `xeroneon/mailx-releases` (Obtainium).
@@ -153,6 +152,10 @@ M8 adds: `GET /auth/sessions` (`{sessions:[{..., current}]}`),
 (`full|read_only`) + `expiresInDays` (1..365), list includes `scope` and
 `expiresAt`; `GET /health` includes server `time`. Login/signup return 429
 `rate_limited` + `Retry-After` after configured attempts/lockout.
+M9 adds: `POST /messages/:id/snooze {minutes?|until?}`, `POST
+/messages/:id/unsnooze` (`{returned, folderId}`); `/snoozes` also returns
+`subject`, `attempts`, `lastError`, `failed`; attachment text search is folded
+into `GET /search` (matches attachment text/filename via `attachment_fts`).
 M6 adds: `GET/POST /tokens`, `DELETE /tokens/:id`; `GET/POST /templates`,
 `PATCH/DELETE /templates/:id`; `POST /messages/:id/snooze {minutes}`,
 `GET /snoozes`; `GET /export`, `POST /import`. API tokens authenticate with
@@ -221,8 +224,8 @@ Errors never 403 an unauthorized resource — unknown/foreign → 404.
 | **M6 hardening / extras** | self-host docs + public release, optional Zoho REST API transport, app passwords/API tokens, templates/snooze, import/export | **DONE** (Zoho REST transport remains optional/unimplemented; IMAP/SMTP is the transport) |
 | **M7 mail completeness** | outgoing attachments (upload + SMTP MIME + drafts), folder/search pagination ("Load more"), template editing in web + Android, Android JSON import | **DONE** |
 | **M8 production hardening** | encrypted offsite backup of `mailx.db` (+ cached files) + restore drill, Uptime Kuma + sync-staleness alerts, login/signup rate limiting + lockout, CSP/HSTS, token expiry/read-only scope, active-sessions list/revoke UI | **DONE** |
-| **M9 reliability & notifications** | snooze-return push, snooze "Return now" + custom date/time + retry cap/alerts, offline read cache (PWA + Android), attachment cache pruning + attachment text search | PLANNED |
-| **M10 power features** | custom folders/labels + filters/rules, rich-text/HTML compose + inline images, undo-send + scheduled send, passkeys/2FA, mbox/eml import | PLANNED |
+| **M9 reliability & notifications** | snooze-return push, snooze "Return now" + custom date/time + retry cap/alerts, offline read cache (PWA + Android), attachment cache pruning + attachment text search | **DONE** |
+| **M10 power features** | custom folders/labels + filters/rules, rich-text/HTML compose + inline images, undo-send + scheduled send, passkeys/2FA, mbox/eml import | **NEXT** |
 
 Parked intentionally (not in the ladder): Zoho REST transport (IMAP/SMTP proven),
 web push (would require vendor push services; UnifiedPush/ntfy is the path).
