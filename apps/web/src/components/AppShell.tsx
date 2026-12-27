@@ -1987,7 +1987,7 @@ function MailWorkspace({
                             <small>
                               {token.prefix}… · {token.scope === 'read_only' ? 'read-only' : 'full access'} ·
                               created {formatRelative(token.createdAt)}
-                              {token.expiresAt ? ` · expires ${formatShortDate(token.expiresAt)}` : ' · no expiry'}
+                              {token.expiresAt ? ` · expires ${formatShortDate(Date.parse(token.expiresAt))}` : ' · no expiry'}
                               {token.lastUsedAt ? ` · used ${formatRelative(token.lastUsedAt)}` : ' · never used'}
                             </small>
                           </div>
@@ -2081,7 +2081,7 @@ function MailWorkspace({
                           </strong>
                           <small>
                             Last used {formatRelative(session.lastUsedAt)} · expires{' '}
-                            {formatShortDate(session.expiresAt)}
+                            {formatShortDate(Date.parse(session.expiresAt))}
                           </small>
                         </div>
                         {session.current ? null : (
