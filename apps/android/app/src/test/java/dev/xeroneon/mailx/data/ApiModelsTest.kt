@@ -177,4 +177,33 @@ class ApiModelsTest {
         assertEquals(true, unsnoozed.returned)
         assertEquals("fld_inbox", unsnoozed.folderId)
     }
+
+    @Test
+    fun m10LoginRequestEncodesTwoFactorFields() {
+        val withTotp = ApiJson.encodeToString(
+            LoginRequest.serializer(),
+            LoginRequest(
+                "xeroneon@xeroneon.dev",
+                "secret",
+                "device",
+                "Google Pixel 9",
+                totp = "123456",
+            ),
+        )
+        assertTrue(withTotp, withTotp.contains("\"totp\":\"123456\""))
+        assertTrue(withTotp, !withTotp.contains("\"recoveryCode\""))
+
+        val withRecovery = ApiJson.encodeToString(
+            LoginRequest.serializer(),
+            LoginRequest(
+                "xeroneon@xeroneon.dev",
+                "secret",
+                "device",
+                "Google Pixel 9",
+                recoveryCode = "ABCD-EFGH",
+            ),
+        )
+        assertTrue(withRecovery, withRecovery.contains("\"recoveryCode\":\"ABCD-EFGH\""))
+        assertTrue(withRecovery, !withRecovery.contains("\"totp\""))
+    }
 }
