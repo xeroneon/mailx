@@ -22,7 +22,6 @@ import {
   getTotp,
   listWebAuthnCredentials,
   replaceRecoveryCodes,
-  touchTotpStep,
   upsertTotpSecret,
   type Db,
   type User,
@@ -134,7 +133,6 @@ export function registerMfaRoutes(app: FastifyInstance, deps: MfaRouteDeps): voi
       return fail(reply, 400, ERROR_CODES.invalidTwoFactor, 'That code did not match. Check your authenticator app.')
     }
     enableTotp(db, user.id, ts)
-    touchTotpStep(db, user.id, check.step, ts)
     const recoveryCodes = generateRecoveryCodes(8)
     replaceRecoveryCodes(
       db,
