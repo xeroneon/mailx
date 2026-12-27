@@ -62,16 +62,24 @@ export function totpStep(nowMs: number): number {
   return Math.floor(nowMs / 1000 / TOTP_PERIOD_SECONDS)
 }
 
+/**
+ * Verify a 6-digit TOTP. The default ±10 step window (±5 minutes) tolerates
+ * self-hosted host clock drift (Egghead currently runs ~4 minutes ahead) while
+ * still rejecting replayed steps via `lastUsedStep`.
+ */
 export function verifyTotp(
   secret: string,
   code: string,
   nowMs: number,
   lastUsedStep?: number | null,
+  skewSteps = 10,
 ): { ok: true; step: number } | { ok: false } {
   const clean = code.replace(/\s+/g, '')
   if (!/^\d{6}$/.test(clean)) return { ok: false }
   const current = totpStep(nowMs)
-  for (const step of [current - 1, current, current + 1]) {
+  const window = Math.max(0, skewSteps)
+  for (let offset = -window; offset <= window; offset += 1) {
+    const step = current + offset
     if (step < 1) continue
     if (lastUsedStep != null && step <= lastUsedStep) continue
     const expected = totpCode(secret, step)
