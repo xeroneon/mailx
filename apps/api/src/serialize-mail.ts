@@ -6,6 +6,7 @@ import type {
   MessageSummary as ContractMessageSummary,
 } from '@mailx/contract'
 import type { Attachment, Folder, MailAccount, Message } from '@mailx/db'
+import { rewriteInlineCidImages } from './mail/html.ts'
 import { iso } from './serialize-util.ts'
 
 export function serializeAccount(account: MailAccount): ContractAccount {
@@ -71,11 +72,22 @@ export function serializeMessageDetail(
   message: Message,
   attachments: Attachment[],
 ): ContractMessageDetail {
+  const urlsByContentId = new Map<string, string>()
+  for (const attachment of attachments) {
+    const cid = attachment.contentId?.replace(/^<|>$/g, '').trim()
+    if (!cid) continue
+    const url = `/api/v1/attachments/${encodeURIComponent(attachment.id)}?inline=1`
+    urlsByContentId.set(cid, url)
+    urlsByContentId.set(cid.toLowerCase(), url)
+  }
+  const bodyHtml = message.bodyHtml
+    ? rewriteInlineCidImages(message.bodyHtml, urlsByContentId)
+    : message.bodyHtml
   return {
     ...serializeMessageSummary(message),
     cc: message.cc,
     bodyText: message.bodyText,
-    bodyHtml: message.bodyHtml,
+    bodyHtml,
     attachments: attachments.map(serializeAttachment),
   }
 }

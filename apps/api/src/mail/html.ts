@@ -17,6 +17,7 @@ const ALLOWED_TAGS = [
   'h6',
   'hr',
   'i',
+  'img',
   'li',
   'ol',
   'p',
@@ -46,9 +47,17 @@ const ALLOWED_TAGS = [
 export function sanitizeMailHtml(html: string): string {
   return sanitizeHtml(html, {
     allowedTags: ALLOWED_TAGS,
-    allowedAttributes: { a: ['href', 'title', 'rel', 'target'] },
-    allowedSchemes: ['http', 'https', 'mailto'],
+    allowedAttributes: {
+      a: ['href', 'title', 'rel', 'target'],
+      img: ['src', 'alt', 'title', 'width', 'height'],
+    },
+    // M10: `cid:` images are rewritten to authenticated local attachment URLs
+    // after sanitization; all remote/data images are still dropped.
+    allowedSchemes: ['http', 'https', 'mailto', 'cid'],
+    allowedSchemesByTag: { img: ['cid'] },
     disallowedTagsMode: 'discard',
+    exclusiveFilter: (frame) =>
+      frame.tag === 'img' && !/^cid:/i.test(frame.attribs.src ?? ''),
     transformTags: {
       a: sanitizeHtml.simpleTransform('a', {
         rel: 'noopener noreferrer nofollow',
@@ -56,6 +65,34 @@ export function sanitizeMailHtml(html: string): string {
       }),
     },
   }).trim()
+}
+
+/**
+ * Rewrite sanitized `<img src="cid:...">` tags to local authenticated
+ * attachment URLs; images whose cid has no matching attachment are removed.
+ */
+export function rewriteInlineCidImages(
+  html: string,
+  urlsByContentId: Map<string, string>,
+): string {
+  if (!html.includes('cid:')) return html
+  return html.replace(/<img\b[^>]*>/gi, (tag) => {
+    const match = /\bsrc\s*=\s*(?:"cid:([^"]*)"|'cid:([^']*)'|cid:([^\s>]+))/i.exec(tag)
+    if (!match) return ''
+    const raw = match[1] ?? match[2] ?? match[3] ?? ''
+    let cid = raw
+    try {
+      cid = decodeURIComponent(raw)
+    } catch {
+      // Keep raw.
+    }
+    const url =
+      urlsByContentId.get(cid) ??
+      urlsByContentId.get(cid.toLowerCase()) ??
+      urlsByContentId.get(raw.toLowerCase())
+    if (!url) return ''
+    return tag.replace(match[0], `src="${url}"`)
+  })
 }
 
 const NAMED_ENTITIES: Record<string, string> = {

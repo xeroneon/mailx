@@ -18,12 +18,15 @@ import {
   verifyPassword,
 } from '@mailx/core'
 import {
+  consumeRecoveryCode,
   countUsers,
   createSession,
   createUser,
   findUserByEmail,
+  getTotp,
   listSessionsForUser,
   revokeSessionForUser,
+  touchTotpStep,
   type Db,
   type Session,
   type SessionKind,
@@ -39,8 +42,15 @@ import { ImapflowGateway } from './mail/gateway.ts'
 import type { SyncEngine } from './mail/sync.ts'
 import type { MailGateway } from './mail/types.ts'
 import { PushNotifier } from './mail/push.ts'
+import { ScheduledSendService } from './mail/scheduled.ts'
+import { normalizeRecoveryCode, verifyTotp } from './mfa.ts'
+import { registerFilterRoutes } from './routes/filters.ts'
+import { registerFolderRoutes } from './routes/folders.ts'
+import { registerImportMailRoutes } from './routes/import-mail.ts'
 import { registerMailRoutes } from './routes/mail.ts'
+import { registerMfaRoutes } from './routes/mfa.ts'
 import { registerPushRoutes } from './routes/push.ts'
+import { registerScheduledSendRoutes } from './routes/scheduled.ts'
 import { registerSettingsRoutes } from './routes/settings.ts'
 import { registerSnoozeRoutes } from './routes/snooze.ts'
 import { registerTemplateRoutes } from './routes/templates.ts'
@@ -56,6 +66,7 @@ export type AppOptions = {
   engine?: SyncEngine
   sendRaw?: import('./mail/send.ts').RawMailer
   notifier?: PushNotifier
+  scheduled?: ScheduledSendService
 }
 
 const DUMMY_PASSWORD_HASH = hashPassword('mailx-timing-equalizer-not-a-real-password')
@@ -279,6 +290,46 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       ipLimiter.fail(ipBucket, now())
       return fail(reply, 403, ERROR_CODES.accountDisabled, 'This account is disabled.')
     }
+    // M10: TOTP / recovery-code second factor when enabled.
+    const totp = getTotp(db, user.id)
+    if (totp?.enabledAt != null) {
+      const ts = now()
+      let okStep: number | null = null
+      let usedRecovery = false
+      const totpCode = body.totp?.trim()
+      if (totpCode) {
+        const check = verifyTotp(totp.secret, totpCode, ts, totp.lastUsedStep)
+        if (check.ok) okStep = check.step
+      }
+      const recoveryInput = body.recoveryCode?.trim()
+      if (okStep === null && recoveryInput) {
+        usedRecovery = consumeRecoveryCode(
+          db,
+          user.id,
+          hashToken(normalizeRecoveryCode(recoveryInput)),
+          ts,
+        )
+      }
+      if (okStep === null && !usedRecovery) {
+        if (!totpCode && !recoveryInput) {
+          return fail(
+            reply,
+            401,
+            ERROR_CODES.twoFactorRequired,
+            'Enter the 6-digit code from your authenticator app (or a recovery code).',
+          )
+        }
+        emailLimiter.fail(emailBucket, ts)
+        ipLimiter.fail(ipBucket, ts)
+        return fail(
+          reply,
+          401,
+          ERROR_CODES.invalidTwoFactor,
+          'That two-factor code is incorrect or has expired.',
+        )
+      }
+      if (okStep !== null) touchTotpStep(db, user.id, okStep, ts)
+    }
     emailLimiter.reset(emailBucket)
     ipLimiter.reset(ipBucket)
     const kind: SessionKind = body.client ?? 'browser'
@@ -335,6 +386,16 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   // ── Mail accounts, folders, messages (M1) ─────────────────────────────────
   const gateway = opts.gateway ?? new ImapflowGateway()
+  const scheduled =
+    opts.scheduled ??
+    new ScheduledSendService({
+      db,
+      gateway,
+      dataDir: config.dataDir,
+      now,
+      sendRaw: opts.sendRaw,
+      log: (fields, message) => app.log.info(fields, message),
+    })
   registerMailRoutes(app, {
     db,
     config,
@@ -342,8 +403,19 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     gateway,
     engine: opts.engine,
     sendRaw: opts.sendRaw,
+    scheduled,
     authDeps: deps,
   })
+  registerFolderRoutes(app, {
+    db,
+    now,
+    gateway,
+    engine: opts.engine,
+    authDeps: deps,
+  })
+  registerImportMailRoutes(app, { db, gateway, engine: opts.engine, authDeps: deps })
+  registerFilterRoutes(app, { db, now, authDeps: deps })
+  registerScheduledSendRoutes(app, { scheduled, now, authDeps: deps })
 
   // ── Push notifications / UnifiedPush (M4) ─────────────────────────────────
   const notifier =
@@ -365,6 +437,24 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   registerTemplateRoutes(app, { db, now, authDeps: deps })
   registerUploadRoutes(app, { db, now, authDeps: deps, dataDir: config.dataDir })
   registerSnoozeRoutes(app, { db, now, gateway, engine: opts.engine, authDeps: deps })
+  registerMfaRoutes(app, {
+    db,
+    now,
+    config,
+    authDeps: deps,
+    issueBrowserLogin: (req, reply, user) => {
+      const ts = now()
+      const { session, token } = issueSession(user.id, 'browser', undefined, ts)
+      reply.header(
+        'set-cookie',
+        serializeSessionCookie(token, {
+          maxAgeSeconds: config.sessionTtlMs / 1000,
+          secure: cookieShouldBeSecure(req.headers, config.publicUrl),
+        }),
+      )
+      return authData(user, session)
+    },
+  })
 
   app.setNotFoundHandler((_req, reply) =>
     fail(reply, 404, ERROR_CODES.notFound, 'Not found.'),

@@ -8,6 +8,7 @@ import { pruneAttachmentCache } from './mail/attachment-cache.ts'
 import { ImapflowGateway } from './mail/gateway.ts'
 import { PushNotifier } from './mail/push.ts'
 import { SnoozeEngine } from './mail/snooze.ts'
+import { ScheduledSendService } from './mail/scheduled.ts'
 import { SyncEngine } from './mail/sync.ts'
 
 const config = loadConfig()
@@ -54,6 +55,17 @@ const snoozeEngine = new SnoozeEngine({
   },
 })
 
+const scheduledSends = new ScheduledSendService({
+  db,
+  gateway,
+  dataDir: config.dataDir,
+  log: (fields, message) => {
+    if (logApp) logApp.log.info(fields, message)
+  },
+  onSent: async (accountId) => {
+    await engine.syncAccount(accountId).catch(() => undefined)
+  },
+})
 const pruneAttachments = () => {
   try {
     const result = pruneAttachmentCache({
@@ -75,7 +87,7 @@ if (process.env.MAILX_SYNC_ENABLED !== 'false') {
   const cacheTimer = setInterval(pruneAttachments, 60 * 60_000)
   cacheTimer.unref?.()
 }
-const app = buildApp({ config, db, gateway, engine, notifier })
+const app = buildApp({ config, db, gateway, engine, notifier, scheduled: scheduledSends })
 logApp = app
 
 let closing = false
@@ -86,6 +98,7 @@ async function shutdown(signal: string): Promise<void> {
   try {
     engine.stop()
     snoozeEngine.stop()
+    scheduledSends.stop()
     await app.close()
     db.close()
   } finally {
@@ -103,6 +116,7 @@ try {
     engine.start(config.syncIntervalMs)
     snoozeEngine.start(60_000)
   }
+  scheduledSends.start(2000)
 } catch (err) {
   app.log.error({ err }, 'failed to start mailx api')
   process.exit(1)

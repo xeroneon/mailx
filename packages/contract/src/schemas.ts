@@ -22,6 +22,8 @@ export const ERROR_CODES = {
   conflict: 'conflict',
   upstreamError: 'upstream_error',
   rateLimited: 'rate_limited',
+  twoFactorRequired: 'two_factor_required',
+  invalidTwoFactor: 'invalid_two_factor',
   internal: 'internal_error',
 } as const
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES]
@@ -86,6 +88,9 @@ export const loginRequestSchema = z.object({
   password: z.string().min(1).max(200),
   client: clientKindSchema.optional(),
   deviceName: z.string().max(80).optional(),
+  /** M10: 6-digit TOTP code or one-time recovery code when 2FA is enabled. */
+  totp: z.string().max(20).optional(),
+  recoveryCode: z.string().max(40).optional(),
 })
 
 // ── Auth responses ───────────────────────────────────────────────────────────
@@ -226,6 +231,8 @@ const addressListInputSchema = z.union([
 /** M7: uploaded attachment referenced by an outgoing send or draft. */
 export const uploadAttachmentInputSchema = z.object({
   uploadId: z.string().min(1).max(80),
+  /** M10: inline content-id — attaches as inline and rewrites `<img src="cid:...">`. */
+  contentId: z.string().min(1).max(120).optional(),
 })
 
 export const sendMessageRequestSchema = z.object({
@@ -235,15 +242,40 @@ export const sendMessageRequestSchema = z.object({
   bcc: addressListInputSchema.optional(),
   subject: z.string().max(500).optional(),
   text: z.string().max(200_000),
+  /** M10: sanitized rich HTML body (optional; text remains the fallback). */
+  html: z.string().max(500_000).optional(),
   attachments: z.array(uploadAttachmentInputSchema).max(5).optional(),
   inReplyTo: z.string().max(1000).optional(),
   references: z.array(z.string().max(1000)).max(50).optional(),
   /** Existing Zoho Drafts Message-ID to remove after a successful send. */
   draftMessageId: z.string().max(500).optional(),
+  /** M10: queue instead of sending immediately (scheduled send / undo-send). */
+  scheduledAt: isoTimestampSchema.optional(),
+  undoSeconds: z.number().int().min(1).max(300).optional(),
+})
+
+export const scheduledSendSchema = z.object({
+  id: z.string(),
+  accountId: z.string(),
+  subject: z.string(),
+  recipients: z.array(z.string()),
+  scheduledFor: isoTimestampSchema,
+  status: z.enum(['pending', 'sending', 'sent', 'failed', 'cancelled']),
+  attempts: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+  createdAt: isoTimestampSchema,
 })
 
 export const sendMessageResponseSchema = okEnvelope(
-  z.object({ sent: z.literal(true), savedToSent: z.boolean() }),
+  z.union([
+    z.object({ sent: z.literal(true), savedToSent: z.boolean() }),
+    z.object({
+      sent: z.literal(false),
+      scheduled: z.literal(true),
+      scheduledId: z.string(),
+      scheduledFor: isoTimestampSchema,
+    }),
+  ]),
 )
 
 export const saveDraftRequestSchema = z.object({
@@ -550,6 +582,140 @@ export type UnsnoozeMessageData = z.infer<typeof unsnoozeMessageResponseSchema>[
 export type SnoozeMessageInput = z.infer<typeof snoozeMessageRequestSchema>
 export type ExportData = z.infer<typeof exportDataResponseSchema>['data']
 export type ImportDataInput = z.infer<typeof importDataRequestSchema>
+
+// ── M10: folders, filters, scheduled sends, 2FA/passkeys, mbox import ───────
+export const createFolderRequestSchema = z.object({
+  accountId: z.string().min(1).max(64),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .regex(/^[^/\\]+$/, 'Folder name cannot contain slashes.'),
+})
+export const createFolderResponseSchema = okEnvelope(
+  z.object({ created: z.literal(true), folderId: z.string().nullable() }),
+)
+
+const filterFieldsSchema = z.object({
+  name: z.string().trim().max(120).optional(),
+  accountId: z.string().min(1).max(64).nullable().optional(),
+  fromContains: z.string().trim().max(200).optional(),
+  subjectContains: z.string().trim().max(200).optional(),
+  actionMoveToPath: z.string().trim().max(500).nullable().optional(),
+  actionMarkRead: z.boolean().optional(),
+  actionStar: z.boolean().optional(),
+  actionTrash: z.boolean().optional(),
+  enabled: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).max(1000).optional(),
+})
+export const createFilterRequestSchema = filterFieldsSchema
+export const updateFilterRequestSchema = filterFieldsSchema.partial()
+export const filterSchema = z.object({
+  id: z.string(),
+  accountId: z.string().nullable(),
+  name: z.string(),
+  fromContains: z.string(),
+  subjectContains: z.string(),
+  actionMoveToPath: z.string().nullable(),
+  actionMarkRead: z.boolean(),
+  actionStar: z.boolean(),
+  actionTrash: z.boolean(),
+  enabled: z.boolean(),
+  sortOrder: z.number().int(),
+  createdAt: isoTimestampSchema,
+  updatedAt: isoTimestampSchema,
+})
+export const filtersResponseSchema = okEnvelope(z.object({ filters: z.array(filterSchema) }))
+export const filterResponseSchema = okEnvelope(z.object({ filter: filterSchema }))
+export const deleteFilterResponseSchema = okEnvelope(z.object({ deleted: z.literal(true) }))
+
+export const scheduledSendsResponseSchema = okEnvelope(
+  z.object({ sends: z.array(scheduledSendSchema) }),
+)
+export const cancelScheduledSendResponseSchema = okEnvelope(
+  z.object({ cancelled: z.literal(true) }),
+)
+export const retryScheduledSendResponseSchema = okEnvelope(
+  z.object({ scheduled: z.literal(true), scheduledFor: isoTimestampSchema }),
+)
+
+export const mfaStatusResponseSchema = okEnvelope(
+  z.object({
+    totpEnabled: z.boolean(),
+    recoveryCodesRemaining: z.number().int().nonnegative(),
+    passkeys: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        createdAt: isoTimestampSchema,
+        lastUsedAt: isoTimestampSchema.nullable(),
+      }),
+    ),
+  }),
+)
+export const totpSetupResponseSchema = okEnvelope(
+  z.object({ secret: z.string(), otpauthUri: z.string() }),
+)
+export const totpEnableRequestSchema = z.object({ code: z.string().min(6).max(20) })
+export const totpEnableResponseSchema = okEnvelope(
+  z.object({ enabled: z.literal(true), recoveryCodes: z.array(z.string()) }),
+)
+export const totpDisableRequestSchema = z.object({ code: z.string().min(6).max(20) })
+export const totpDisableResponseSchema = okEnvelope(z.object({ disabled: z.literal(true) }))
+
+export const passkeyRegisterOptionsResponseSchema = okEnvelope(
+  z.object({ challengeId: z.string(), options: z.record(z.string(), z.unknown()) }),
+)
+export const passkeyRegisterVerifyRequestSchema = z.object({
+  challengeId: z.string().min(1).max(80),
+  credential: z.record(z.string(), z.unknown()),
+  name: z.string().trim().max(80).optional(),
+})
+export const passkeySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  createdAt: isoTimestampSchema,
+  lastUsedAt: isoTimestampSchema.nullable(),
+})
+export const passkeyRegisterVerifyResponseSchema = okEnvelope(
+  z.object({ passkey: passkeySchema }),
+)
+export const passkeyLoginOptionsRequestSchema = z.object({
+  email: z.string().min(3).max(254),
+})
+export const passkeyLoginOptionsResponseSchema = okEnvelope(
+  z.object({ challengeId: z.string(), options: z.record(z.string(), z.unknown()) }),
+)
+export const passkeyLoginVerifyRequestSchema = z.object({
+  email: z.string().min(3).max(254),
+  challengeId: z.string().min(1).max(80),
+  credential: z.record(z.string(), z.unknown()),
+})
+export const passkeyLoginVerifyResponseSchema = okEnvelope(authDataSchema)
+export const deletePasskeyResponseSchema = okEnvelope(z.object({ deleted: z.literal(true) }))
+
+export const importMailRequestSchema = z.object({
+  uploadId: z.string().min(1).max(80),
+  accountId: z.string().min(1).max(64),
+  folderId: z.string().min(1).max(64).optional(),
+})
+export const importMailResponseSchema = okEnvelope(
+  z.object({
+    imported: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    folderId: z.string(),
+    errors: z.array(z.string()).max(10),
+  }),
+)
+
+export type MailFilter = z.infer<typeof filterSchema>
+export type CreateFilterInput = z.infer<typeof createFilterRequestSchema>
+export type UpdateFilterInput = z.infer<typeof updateFilterRequestSchema>
+export type ScheduledSend = z.infer<typeof scheduledSendSchema>
+export type MfaStatusData = z.infer<typeof mfaStatusResponseSchema>['data']
+export type PasskeyInfo = z.infer<typeof passkeySchema>
+export type ImportMailData = z.infer<typeof importMailResponseSchema>['data']
 
 export const threadResponseSchema = okEnvelope(
   z.object({ items: z.array(messageSummarySchema) }),

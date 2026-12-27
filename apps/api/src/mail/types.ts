@@ -106,4 +106,6 @@ export interface MailGateway {
     uid: number,
     destinationPath: string,
   ): Promise<void>
+  /** M10: create a custom mailbox/folder at the root level. */
+  createFolder?(account: AccountCredentials, path: string): Promise<void>
 }

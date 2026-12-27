@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 
 sealed interface ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>
-    data class Err(val message: String, val status: Int? = null) : ApiResult<Nothing>
+    data class Err(val message: String, val status: Int? = null, val code: String? = null) : ApiResult<Nothing>
 }
 
 val ApiJson: Json = Json {
@@ -48,10 +48,12 @@ class ApiClient(
         email: String,
         password: String,
         deviceName: String,
+        totp: String? = null,
+        recoveryCode: String? = null,
     ): ApiResult<AuthData> = withContext(Dispatchers.IO) {
         val body = json.encodeToString(
             LoginRequest.serializer(),
-            LoginRequest(email.trim(), password, "device", deviceName),
+            LoginRequest(email.trim(), password, "device", deviceName, totp, recoveryCode),
         )
         executeData(postJson(origin, "/api/v1/auth/login", null, body), AuthData.serializer())
     }
@@ -461,7 +463,7 @@ class ApiClient(
                             .getOrNull()
                     }
                     val message = envelope?.error?.message ?: "Request failed (${response.code})"
-                    ApiResult.Err(message, response.code)
+                    ApiResult.Err(message, response.code, envelope?.error?.code)
                 } else {
                     val data = root["data"]
                     if (data == null) {

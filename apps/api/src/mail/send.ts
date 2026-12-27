@@ -29,6 +29,8 @@ export type RawAttachmentInput = {
   filename: string
   contentType?: string
   content: Buffer
+  /** M10: inline cid (without `cid:`) — used by rich HTML `<img src="cid:...">`. */
+  contentId?: string | null
 }
 
 export type RawMessageInput = {
@@ -39,6 +41,8 @@ export type RawMessageInput = {
   bcc: MailAddress[]
   subject: string
   text: string
+  /** M10: sanitized HTML body; text remains the plain fallback. */
+  html?: string
   attachments?: RawAttachmentInput[]
   inReplyTo?: string | null
   references?: string[]
@@ -60,11 +64,15 @@ export async function buildRawMessage(input: RawMessageInput): Promise<Buffer> {
     bcc: input.bcc.map(formatAddress),
     subject: input.subject,
     text: input.text,
+    html: input.html && input.html.trim() ? input.html : undefined,
     attachments: input.attachments?.length
       ? input.attachments.map((attachment) => ({
           filename: attachment.filename,
           contentType: attachment.contentType || 'application/octet-stream',
           content: attachment.content,
+          ...(attachment.contentId
+            ? { cid: attachment.contentId, contentDisposition: 'inline' as const }
+            : {}),
         }))
       : undefined,
     messageId: input.messageId,

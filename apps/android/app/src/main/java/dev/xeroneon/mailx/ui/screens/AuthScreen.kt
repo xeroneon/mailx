@@ -47,6 +47,7 @@ fun AuthScreen(controller: MailXController) {
     var origin by rememberSaveable { mutableStateOf(controller.origin) }
     var email by rememberSaveable { mutableStateOf(controller.initialEmail) }
     var password by rememberSaveable { mutableStateOf("") }
+    var mfaCode by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
 
@@ -63,7 +64,7 @@ fun AuthScreen(controller: MailXController) {
             return
         }
         localError = null
-        controller.signInAsync(normalizedOrigin, email.trim(), password)
+        controller.signInAsync(normalizedOrigin, email.trim(), password, mfaCode.takeIf { it.isNotBlank() })
     }
 
     val cardShape = RoundedCornerShape(24.dp)
@@ -144,9 +145,21 @@ fun AuthScreen(controller: MailXController) {
                     passwordVisible = showPassword,
                     onTogglePassword = { showPassword = !showPassword },
                     keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                    onImeAction = { submit() },
+                    imeAction = if (controller.mfaRequired) ImeAction.Next else ImeAction.Done,
+                    onImeAction = { if (!controller.mfaRequired) submit() },
                 )
+                if (controller.mfaRequired) {
+                    Spacer(Modifier.height(10.dp))
+                    MxTextField(
+                        value = mfaCode,
+                        onValueChange = { mfaCode = it },
+                        label = "Two-factor code or recovery code",
+                        enabled = !controller.busy,
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Done,
+                        onImeAction = { submit() },
+                    )
+                }
 
                 val message = localError ?: controller.error
                 if (message != null) {

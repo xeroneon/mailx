@@ -16,6 +16,7 @@
     "@mailx/contract": "workspace:*",
     "@mailx/core": "workspace:*",
     "@mailx/db": "workspace:*",
+    "@simplewebauthn/server": "^14.2.1",
     "fastify": "^5.12.10",
     "imapflow": "^2.15.2",
     "mailparser": "^3.15.13",

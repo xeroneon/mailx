@@ -43,6 +43,8 @@ data class LoginRequest(
     val password: String,
     val client: String,
     val deviceName: String? = null,
+    val totp: String? = null,
+    val recoveryCode: String? = null,
 )
 
 @Serializable

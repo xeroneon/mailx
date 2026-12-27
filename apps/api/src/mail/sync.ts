@@ -7,12 +7,15 @@ import {
 } from '@mailx/core'
 import {
   clearFolderMessages,
+  deleteMessageLocal,
   getAccount,
   insertMessage,
   listAllAccounts,
+  listEnabledFiltersForAccount,
   listFolders,
   setAccountSyncState,
   updateFolderSyncState,
+  updateMessageFlags,
   upsertFolder,
   type Db,
 } from '@mailx/db'
@@ -198,10 +201,90 @@ export class SyncEngine {
                   snippet: '',
                   now: syncedAt,
                 })
+                let filterMatched = false
+                let filterMoved = false
                 if (
                   role === 'inbox' &&
                   incremental &&
                   inserted.inserted &&
+                  listEnabledFiltersForAccount(this.db, account.userId, accountId).length > 0
+                ) {
+                  const filters = listEnabledFiltersForAccount(this.db, account.userId, accountId)
+                  const senderText = env.from
+                    .map((address) => `${address.name} ${address.email}`)
+                    .join(' ')
+                    .toLowerCase()
+                  const subjectText = (env.subject || '').toLowerCase()
+                  const filter = filters.find((candidate) => {
+                    const fromNeedle = candidate.fromContains.trim().toLowerCase()
+                    const subjectNeedle = candidate.subjectContains.trim().toLowerCase()
+                    if (!fromNeedle && !subjectNeedle) return false
+                    if (fromNeedle && !senderText.includes(fromNeedle)) return false
+                    if (subjectNeedle && !subjectText.includes(subjectNeedle)) return false
+                    return true
+                  })
+                  if (filter) {
+                    try {
+                      let seenNow = isSeenFlags(env.flags)
+                      let starredNow = hasFlag(env.flags, '\\Flagged')
+                      let changedFlags = false
+                      if (filter.actionMarkRead && !seenNow) {
+                        await this.gateway.setSeen(creds, remote.path, env.uid, true)
+                        seenNow = true
+                        changedFlags = true
+                      }
+                      if (filter.actionStar && !starredNow) {
+                        await this.gateway.setFlagged(creds, remote.path, env.uid, true)
+                        starredNow = true
+                        changedFlags = true
+                      }
+                      if (changedFlags) {
+                        updateMessageFlags(
+                          this.db,
+                          inserted.message.id,
+                          { seen: seenNow, starred: starredNow, flagged: starredNow },
+                          syncedAt,
+                        )
+                      }
+                      const targetPath = filter.actionTrash
+                        ? (listFolders(this.db, accountId).find((folder) => folder.role === 'trash')?.path ??
+                          'Trash')
+                        : filter.actionMoveToPath
+                      if (
+                        targetPath &&
+                        targetPath.trim() &&
+                        targetPath.toLowerCase() !== remote.path.toLowerCase()
+                      ) {
+                        await this.gateway.moveMessage(creds, remote.path, env.uid, targetPath)
+                        deleteMessageLocal(this.db, inserted.message.id)
+                        filterMoved = true
+                      }
+                      filterMatched = true
+                      this.log(
+                        {
+                          accountId,
+                          folder: remote.path,
+                          filterId: filter.id,
+                          filterName: filter.name,
+                          targetPath: targetPath ?? null,
+                          moved: filterMoved,
+                        },
+                        'mail filter applied',
+                      )
+                    } catch (err) {
+                      this.log(
+                        { accountId, folder: remote.path, filterId: filter.id, err: String(err) },
+                        'mail filter action failed; message left in inbox',
+                      )
+                      filterMatched = false
+                    }
+                  }
+                }
+                if (
+                  role === 'inbox' &&
+                  incremental &&
+                  inserted.inserted &&
+                  !filterMatched &&
                   !isSeenFlags(env.flags) &&
                   this.onNewMail
                 ) {

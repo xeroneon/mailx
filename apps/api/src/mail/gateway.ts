@@ -141,6 +141,14 @@ export class ImapflowGateway implements MailGateway {
     await retryTransient(() => withClient(account, async () => undefined))
   }
 
+  async createFolder(account: AccountCredentials, path: string): Promise<void> {
+    await retryTransient(() =>
+      withClient(account, async (client) => {
+        await client.mailboxCreate(path)
+      }),
+    )
+  }
+
   async listFolders(account: AccountCredentials): Promise<RemoteFolder[]> {
     return retryTransient(() => this.listFoldersOnce(account))
   }

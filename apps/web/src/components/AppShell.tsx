@@ -1,3 +1,4 @@
+import { startRegistration } from '@simplewebauthn/browser'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { MailAccount, MeData, MessageDetail, MessageSummary } from '@mailx/contract'
@@ -6,25 +7,37 @@ import {
   apiAccounts,
   apiArchiveMessage,
   apiBulkMessages,
+  apiCancelScheduledSend,
   apiConnectAccount,
   apiContacts,
+  apiCreateFilter,
+  apiCreateFolder,
   apiCreateTemplate,
   apiCreateToken,
   apiDeleteDraft,
+  apiDeleteFilter,
   apiDeleteMessage,
+  apiDeletePasskey,
   apiDeleteTemplate,
   apiExportData,
+  apiFilters,
   apiFolders,
   apiImportData,
+  apiImportMail,
   apiLogout,
   apiMarkRead,
   apiMessage,
   apiMessages,
+  apiMfaStatus,
   apiMoveMessage,
+  apiPasskeyRegisterOptions,
+  apiPasskeyRegisterVerify,
   apiPushSettings,
+  apiRetryScheduledSend,
   apiRevokeSession,
   apiRevokeToken,
   apiSaveDraft,
+  apiScheduledSends,
   apiSearch,
   apiSendMessage,
   apiSessions,
@@ -35,7 +48,11 @@ import {
   apiTestPush,
   apiThread,
   apiTokens,
+  apiTotpDisable,
+  apiTotpEnable,
+  apiTotpSetup,
   apiUnsnoozeMessage,
+  apiUpdateFilter,
   apiUpdateFlags,
   apiUpdatePushSettings,
   apiUpdateSettings,
@@ -44,6 +61,7 @@ import {
   type ApiTokenDto,
   type ContactSuggestion,
   type MailXSettings,
+  type SendMessageResult,
   type SessionDto,
   type TemplateDto,
   type UploadAttachmentDto,
@@ -69,6 +87,15 @@ const ROLE_GLYPHS: Record<string, string> = {
 
 function glyphFor(role: string): string {
   return ROLE_GLYPHS[role] ?? ROLE_GLYPHS.other ?? ''
+}
+
+function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
 function senderLabel(from: MessageDetail['from'] | MessageDetail['to']): string {
@@ -383,6 +410,26 @@ function MailWorkspace({
   const [searchCursor, setSearchCursor] = useState<string | null | undefined>(undefined)
   const [loadingMore, setLoadingMore] = useState(false)
   const [customSnoozeAt, setCustomSnoozeAt] = useState('')
+  const [undoSend, setUndoSend] = useState<{ id: string; subject: string } | null>(null)
+  const undoTimerRef = useRef<number | null>(null)
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
+  const [folderBusy, setFolderBusy] = useState(false)
+  const [filterName, setFilterName] = useState('')
+  const [filterFrom, setFilterFrom] = useState('')
+  const [filterSubject, setFilterSubject] = useState('')
+  const [filterMoveTo, setFilterMoveTo] = useState('')
+  const [filterTrash, setFilterTrash] = useState(false)
+  const [filterMarkRead, setFilterMarkRead] = useState(false)
+  const [filterStar, setFilterStar] = useState(false)
+  const [filterBusy, setFilterBusy] = useState(false)
+  const [mfaBusy, setMfaBusy] = useState(false)
+  const [mfaNotice, setMfaNotice] = useState<string | null>(null)
+  const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauthUri: string } | null>(null)
+  const [totpCode, setTotpCode] = useState('')
+  const [totpRecoveryCodes, setTotpRecoveryCodes] = useState<string[] | null>(null)
+  const [passkeyName, setPasskeyName] = useState('')
+  const [mailImportBusy, setMailImportBusy] = useState(false)
   const [cursorIndex, setCursorIndex] = useState(-1)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [online, setOnline] = useState(() =>
@@ -410,9 +457,31 @@ function MailWorkspace({
     queryFn: apiSessions,
     enabled: showSettings,
   })
+  const filtersQuery = useQuery({
+    queryKey: ['filters'],
+    queryFn: apiFilters,
+    enabled: showSettings,
+  })
+  const scheduledSendsQuery = useQuery({
+    queryKey: ['scheduled-sends'],
+    queryFn: apiScheduledSends,
+    enabled: showSettings,
+  })
+  const mfaQuery = useQuery({
+    queryKey: ['mfa'],
+    queryFn: apiMfaStatus,
+    enabled: showSettings,
+  })
   const templates = templatesQuery.data?.templates ?? []
   const apiTokensList = tokensQuery.data?.tokens ?? []
   const sessionsList = sessionsQuery.data?.sessions ?? []
+  const filtersList = filtersQuery.data?.filters ?? []
+  const scheduledSendsList = scheduledSendsQuery.data?.sends ?? []
+  const mfaStatus = mfaQuery.data ?? {
+    totpEnabled: false,
+    recoveryCodesRemaining: 0,
+    passkeys: [],
+  }
   const userSettings = settingsQuery.data?.settings ?? { signature: '', theme: 'system' as const }
   useEffect(() => {
     if (settingsQuery.data?.settings) {
@@ -429,6 +498,12 @@ function MailWorkspace({
       window.removeEventListener('offline', goOffline)
     }
   }, [])
+  useEffect(
+    () => () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    },
+    [],
+  )
 
   const foldersQuery = useQuery({
     queryKey: ['folders', account.id],
@@ -1064,6 +1139,12 @@ function MailWorkspace({
     }, 2500)
   }
 
+  function refreshMailboxSoon() {
+    void queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+    if (folderId) void queryClient.invalidateQueries({ queryKey: ['messages', folderId] })
+  }
+
   async function handleSent() {
     setComposer(null)
     setSentNotice('Message sent through Zoho Mail.')
@@ -1078,6 +1159,271 @@ function MailWorkspace({
       void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
       if (folderId) void queryClient.invalidateQueries({ queryKey: ['messages', folderId] })
     }, 3500)
+  }
+
+  async function handleSendResult(result: SendMessageResult, subject: string) {
+    setComposer(null)
+    void queryClient.invalidateQueries({ queryKey: ['scheduled-sends'] })
+    if (result.sent) {
+      await handleSent()
+      return
+    }
+    const wait = Math.max(0, Date.parse(result.scheduledFor) - Date.now())
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    if (wait <= 15_000) {
+      setUndoSend({ id: result.scheduledId, subject: subject || '(no subject)' })
+      setSentNotice(null)
+      undoTimerRef.current = window.setTimeout(() => {
+        setUndoSend(null)
+        refreshMailboxSoon()
+        void queryClient.invalidateQueries({ queryKey: ['scheduled-sends'] })
+      }, wait + 1200)
+    } else {
+      setSentNotice(
+        `Message scheduled for ${new Date(result.scheduledFor).toLocaleString(undefined, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        })}.`,
+      )
+      window.setTimeout(() => setSentNotice(null), 5000)
+    }
+    refreshMailboxSoon()
+  }
+
+  async function undoQueuedSend() {
+    if (!undoSend) return
+    const pending = undoSend
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    try {
+      await apiCancelScheduledSend(pending.id)
+      setUndoSend(null)
+      setSentNotice('Send cancelled — message was not delivered.')
+      window.setTimeout(() => setSentNotice(null), 4500)
+    } catch (err) {
+      setUndoSend(null)
+      setSentNotice(
+        err instanceof ApiError ? err.message : 'Too late to undo — the message may already be sent.',
+      )
+    }
+    void queryClient.invalidateQueries({ queryKey: ['scheduled-sends'] })
+  }
+
+  async function createFolder() {
+    const name = newFolderName.trim()
+    if (!name || folderBusy) return
+    setFolderBusy(true)
+    try {
+      const result = await apiCreateFolder(account.id, name)
+      setNewFolderName('')
+      setNewFolderOpen(false)
+      await queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
+      if (result.folderId) selectFolder(result.folderId)
+    } catch (err) {
+      setSentNotice(err instanceof ApiError ? err.message : 'Could not create the folder.')
+      window.setTimeout(() => setSentNotice(null), 5000)
+    } finally {
+      setFolderBusy(false)
+    }
+  }
+
+  async function saveFilter() {
+    if (filterBusy) return
+    setFilterBusy(true)
+    setSettingsNotice(null)
+    try {
+      await apiCreateFilter({
+        name: filterName.trim() || undefined,
+        accountId: account.id,
+        fromContains: filterFrom.trim() || undefined,
+        subjectContains: filterSubject.trim() || undefined,
+        actionMoveToPath: filterTrash ? null : filterMoveTo.trim() || null,
+        actionTrash: filterTrash || undefined,
+        actionMarkRead: filterMarkRead || undefined,
+        actionStar: filterStar || undefined,
+      })
+      setFilterName('')
+      setFilterFrom('')
+      setFilterSubject('')
+      setFilterMoveTo('')
+      setFilterTrash(false)
+      setFilterMarkRead(false)
+      setFilterStar(false)
+      await queryClient.invalidateQueries({ queryKey: ['filters'] })
+      setSettingsNotice('Filter saved — applies to new INBOX mail from the next sync.')
+    } catch (err) {
+      setSettingsNotice(err instanceof ApiError ? err.message : 'Could not save the filter.')
+    } finally {
+      setFilterBusy(false)
+    }
+  }
+
+  async function toggleFilter(id: string, enabled: boolean) {
+    setFilterBusy(true)
+    try {
+      await apiUpdateFilter(id, { enabled })
+      await queryClient.invalidateQueries({ queryKey: ['filters'] })
+    } catch (err) {
+      setSettingsNotice(err instanceof ApiError ? err.message : 'Could not update the filter.')
+    } finally {
+      setFilterBusy(false)
+    }
+  }
+
+  async function removeFilter(id: string) {
+    setFilterBusy(true)
+    try {
+      await apiDeleteFilter(id)
+      await queryClient.invalidateQueries({ queryKey: ['filters'] })
+    } catch (err) {
+      setSettingsNotice(err instanceof ApiError ? err.message : 'Could not delete the filter.')
+    } finally {
+      setFilterBusy(false)
+    }
+  }
+
+  async function cancelScheduled(id: string) {
+    setSettingsBusy(true)
+    try {
+      await apiCancelScheduledSend(id)
+      await queryClient.invalidateQueries({ queryKey: ['scheduled-sends'] })
+      setSettingsNotice('Scheduled send cancelled.')
+    } catch (err) {
+      setSettingsNotice(err instanceof ApiError ? err.message : 'Could not cancel it.')
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  async function retryScheduled(id: string) {
+    setSettingsBusy(true)
+    try {
+      await apiRetryScheduledSend(id)
+      await queryClient.invalidateQueries({ queryKey: ['scheduled-sends'] })
+      setSettingsNotice('Scheduled send will retry shortly.')
+    } catch (err) {
+      setSettingsNotice(err instanceof ApiError ? err.message : 'Could not retry it.')
+    } finally {
+      setSettingsBusy(false)
+    }
+  }
+
+  async function beginTotpSetup() {
+    setMfaBusy(true)
+    setMfaNotice(null)
+    setTotpRecoveryCodes(null)
+    try {
+      const setup = await apiTotpSetup()
+      setTotpSetup(setup)
+    } catch (err) {
+      setMfaNotice(err instanceof ApiError ? err.message : 'Could not start 2FA setup.')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  async function enableTotp() {
+    const code = totpCode.trim()
+    if (!code || mfaBusy) return
+    setMfaBusy(true)
+    setMfaNotice(null)
+    try {
+      const result = await apiTotpEnable(code)
+      setTotpRecoveryCodes(result.recoveryCodes)
+      setTotpSetup(null)
+      setTotpCode('')
+      setMfaNotice('Two-factor authentication enabled. Save these recovery codes somewhere safe.')
+      await queryClient.invalidateQueries({ queryKey: ['mfa'] })
+    } catch (err) {
+      setMfaNotice(err instanceof ApiError ? err.message : 'That code did not work.')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  async function disableTotp() {
+    const code = totpCode.trim()
+    if (!code || mfaBusy) return
+    setMfaBusy(true)
+    setMfaNotice(null)
+    try {
+      await apiTotpDisable(code)
+      setTotpCode('')
+      setTotpSetup(null)
+      setTotpRecoveryCodes(null)
+      setMfaNotice('Two-factor authentication disabled.')
+      await queryClient.invalidateQueries({ queryKey: ['mfa'] })
+    } catch (err) {
+      setMfaNotice(err instanceof ApiError ? err.message : 'That code did not work.')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  async function addPasskey() {
+    if (mfaBusy) return
+    setMfaBusy(true)
+    setMfaNotice(null)
+    try {
+      const { challengeId, options } = await apiPasskeyRegisterOptions()
+      const credential = await startRegistration({
+        optionsJSON: options as unknown as Parameters<typeof startRegistration>[0]['optionsJSON'],
+      })
+      await apiPasskeyRegisterVerify(
+        challengeId,
+        credential as unknown as Record<string, unknown>,
+        passkeyName.trim() || undefined,
+      )
+      setPasskeyName('')
+      setMfaNotice('Passkey registered.')
+      await queryClient.invalidateQueries({ queryKey: ['mfa'] })
+    } catch (err) {
+      setMfaNotice(
+        err instanceof ApiError
+          ? err.message
+          : 'Passkey registration was cancelled or is not supported in this browser.',
+      )
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  async function removePasskey(id: string) {
+    setMfaBusy(true)
+    setMfaNotice(null)
+    try {
+      await apiDeletePasskey(id)
+      setMfaNotice('Passkey removed.')
+      await queryClient.invalidateQueries({ queryKey: ['mfa'] })
+    } catch (err) {
+      setMfaNotice(err instanceof ApiError ? err.message : 'Could not remove the passkey.')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  async function importMailFile(file: File) {
+    if (mailImportBusy) return
+    setMailImportBusy(true)
+    setSettingsNotice(null)
+    try {
+      const upload = await apiUploadAttachment(file)
+      const result = await apiImportMail(upload.id, account.id)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['folders', account.id] }),
+        queryClient.invalidateQueries({ queryKey: ['messages', folderId] }),
+      ])
+      setSettingsNotice(
+        `Imported ${result.imported} message${result.imported === 1 ? '' : 's'}${
+          result.failed ? ` (${result.failed} failed)` : ''
+        } into ${folders.find((item) => item.id === result.folderId)?.name ?? 'INBOX'}.`,
+      )
+    } catch (err) {
+      setSettingsNotice(
+        err instanceof ApiError ? err.message : 'Could not import that archive — try a .mbox or .eml file.',
+      )
+    } finally {
+      setMailImportBusy(false)
+    }
   }
 
   const baseItems = searching ? (searchQuery.data?.items ?? []) : (messagesQuery.data?.items ?? [])
@@ -1295,6 +1641,43 @@ function MailWorkspace({
               </button>
             ))
           )}
+          {newFolderOpen ? (
+            <div className="mx-new-folder">
+              <input
+                className="mx-input"
+                placeholder="New folder name"
+                value={newFolderName}
+                onChange={(event) => setNewFolderName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    void createFolder()
+                  } else if (event.key === 'Escape') {
+                    setNewFolderOpen(false)
+                  }
+                }}
+                disabled={folderBusy}
+                aria-label="New folder name"
+              />
+              <button
+                type="button"
+                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                onClick={() => void createFolder()}
+                disabled={folderBusy || !newFolderName.trim()}
+              >
+                {folderBusy ? 'Creating…' : 'Create'}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="mx-new-folder-toggle"
+              onClick={() => setNewFolderOpen(true)}
+              disabled={folderBusy}
+            >
+              + New folder
+            </button>
+          )}
         </nav>
 
         <div className="mx-syncrow">
@@ -1459,6 +1842,14 @@ function MailWorkspace({
           </label>
         </header>
 
+        {undoSend ? (
+          <p className="mx-notice mx-undo-notice" role="status">
+            Sending “{undoSend.subject}”…{' '}
+            <button type="button" className="mx-link" onClick={() => void undoQueuedSend()}>
+              Undo
+            </button>
+          </p>
+        ) : null}
         {sentNotice ? (
           <p className="mx-notice" role="status">
             {sentNotice}
@@ -1769,7 +2160,7 @@ function MailWorkspace({
           initial={composer}
           signature={userSettings.signature}
           onClose={() => setComposer(null)}
-          onSent={handleSent}
+          onSendResult={handleSendResult}
           onDraftSaved={handleDraftSaved}
         />
       ) : null}
@@ -2025,6 +2416,336 @@ function MailWorkspace({
               </div>
 
               <div className="mx-settings-section">
+                <h3>Filters</h3>
+                <p className="mx-meta-line">
+                  Auto-sort rules for newly synced INBOX mail (first match wins): match sender and/or
+                  subject text, then move to a folder/Trash or mark read/star.
+                </p>
+                {filtersList.length === 0 ? (
+                  <p className="mx-meta-line">No filters yet.</p>
+                ) : (
+                  <ul className="mx-settings-list">
+                    {filtersList.map((filter) => (
+                      <li key={filter.id}>
+                        <div>
+                          <strong>{filter.name}</strong>
+                          <small>
+                            {[
+                              filter.fromContains && `from contains “${filter.fromContains}”`,
+                              filter.subjectContains && `subject contains “${filter.subjectContains}”`,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || 'No criteria'}
+                            {' → '}
+                            {[
+                              filter.actionTrash
+                                ? 'move to Trash'
+                                : filter.actionMoveToPath && `move to ${filter.actionMoveToPath}`,
+                              filter.actionMarkRead && 'mark read',
+                              filter.actionStar && 'star',
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}
+                            {filter.enabled ? '' : ' · disabled'}
+                          </small>
+                        </div>
+                        <span className="mx-settings-row-actions">
+                          <button
+                            type="button"
+                            className="mx-btn mx-btn-ghost mx-btn-tiny"
+                            onClick={() => void toggleFilter(filter.id, !filter.enabled)}
+                            disabled={filterBusy}
+                          >
+                            {filter.enabled ? 'Pause' : 'Enable'}
+                          </button>
+                          <button
+                            type="button"
+                            className="mx-btn mx-btn-ghost mx-btn-tiny"
+                            onClick={() => void removeFilter(filter.id)}
+                            disabled={filterBusy}
+                          >
+                            Delete
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mx-filter-grid">
+                  <input
+                    className="mx-input"
+                    placeholder="Filter name (optional)"
+                    value={filterName}
+                    onChange={(event) => setFilterName(event.target.value)}
+                    disabled={filterBusy}
+                  />
+                  <input
+                    className="mx-input"
+                    placeholder="From contains"
+                    value={filterFrom}
+                    onChange={(event) => setFilterFrom(event.target.value)}
+                    disabled={filterBusy}
+                  />
+                  <input
+                    className="mx-input"
+                    placeholder="Subject contains"
+                    value={filterSubject}
+                    onChange={(event) => setFilterSubject(event.target.value)}
+                    disabled={filterBusy}
+                  />
+                  <select
+                    className="mx-input"
+                    aria-label="Filter move folder"
+                    value={filterMoveTo}
+                    onChange={(event) => setFilterMoveTo(event.target.value)}
+                    disabled={filterBusy || filterTrash}
+                  >
+                    <option value="">Keep in INBOX</option>
+                    {folders
+                      .filter((folder) => !['trash', 'drafts', 'snooze'].includes(folder.role))
+                      .map((folder) => (
+                        <option key={folder.id} value={folder.path}>
+                          Move to {folder.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div className="mx-filter-checks">
+                  <label className="mx-check">
+                    <input
+                      type="checkbox"
+                      checked={filterTrash}
+                      onChange={(event) => setFilterTrash(event.target.checked)}
+                      disabled={filterBusy}
+                    />
+                    <span>Move to Trash</span>
+                  </label>
+                  <label className="mx-check">
+                    <input
+                      type="checkbox"
+                      checked={filterMarkRead}
+                      onChange={(event) => setFilterMarkRead(event.target.checked)}
+                      disabled={filterBusy}
+                    />
+                    <span>Mark read</span>
+                  </label>
+                  <label className="mx-check">
+                    <input
+                      type="checkbox"
+                      checked={filterStar}
+                      onChange={(event) => setFilterStar(event.target.checked)}
+                      disabled={filterBusy}
+                    />
+                    <span>Star</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="mx-btn mx-btn-ghost mx-btn-tiny"
+                    onClick={() => void saveFilter()}
+                    disabled={filterBusy}
+                  >
+                    {filterBusy ? 'Saving…' : 'Save filter'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mx-settings-section">
+                <h3>Scheduled sends</h3>
+                {scheduledSendsList.length === 0 ? (
+                  <p className="mx-meta-line">No queued or failed scheduled sends.</p>
+                ) : (
+                  <ul className="mx-settings-list">
+                    {scheduledSendsList.map((send) => (
+                      <li key={send.id}>
+                        <div>
+                          <strong>{send.subject || '(no subject)'}</strong>
+                          <small>
+                            To {send.recipients.join(', ')} ·{' '}
+                            {formatShortDate(Date.parse(send.scheduledFor))}{' '}
+                            {new Date(send.scheduledFor).toLocaleTimeString(undefined, {
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })}{' '}
+                            · {send.status}
+                            {send.lastError ? ` · ${send.lastError}` : ''}
+                          </small>
+                        </div>
+                        <span className="mx-settings-row-actions">
+                          {send.status === 'pending' ? (
+                            <button
+                              type="button"
+                              className="mx-btn mx-btn-ghost mx-btn-tiny"
+                              onClick={() => void cancelScheduled(send.id)}
+                              disabled={settingsBusy}
+                            >
+                              Cancel
+                            </button>
+                          ) : send.status === 'failed' ? (
+                            <button
+                              type="button"
+                              className="mx-btn mx-btn-ghost mx-btn-tiny"
+                              onClick={() => void retryScheduled(send.id)}
+                              disabled={settingsBusy}
+                            >
+                              Retry
+                            </button>
+                          ) : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="mx-settings-section">
+                <h3>Security</h3>
+                <p className="mx-meta-line">
+                  Two-factor authentication uses an authenticator app (TOTP). Passkeys sign in with
+                  this device&apos;s biometrics/PIN and skip the password.
+                </p>
+                <div className="mx-security-block">
+                  <strong>Authenticator app (2FA)</strong>
+                  {mfaStatus.totpEnabled ? (
+                    <>
+                      <p className="mx-meta-line">
+                        Enabled · {mfaStatus.recoveryCodesRemaining} recovery code
+                        {mfaStatus.recoveryCodesRemaining === 1 ? '' : 's'} remaining.
+                      </p>
+                      <div className="mx-filter-checks">
+                        <input
+                          className="mx-input"
+                          placeholder="Current 6-digit code"
+                          value={totpCode}
+                          onChange={(event) => setTotpCode(event.target.value)}
+                          disabled={mfaBusy}
+                          aria-label="Current 2FA code"
+                        />
+                        <button
+                          type="button"
+                          className="mx-btn mx-btn-ghost mx-btn-tiny"
+                          onClick={() => void disableTotp()}
+                          disabled={mfaBusy || !totpCode.trim()}
+                        >
+                          {mfaBusy ? 'Working…' : 'Disable 2FA'}
+                        </button>
+                      </div>
+                    </>
+                  ) : totpSetup ? (
+                    <>
+                      <p className="mx-meta-line">
+                        Add this secret to your authenticator app, then enter its 6-digit code:
+                        <br />
+                        <code className="mx-secret-code">{totpSetup.secret}</code>
+                        <br />
+                        <small>{totpSetup.otpauthUri}</small>
+                      </p>
+                      <div className="mx-filter-checks">
+                        <input
+                          className="mx-input"
+                          placeholder="6-digit code"
+                          value={totpCode}
+                          onChange={(event) => setTotpCode(event.target.value)}
+                          disabled={mfaBusy}
+                          aria-label="New 2FA code"
+                        />
+                        <button
+                          type="button"
+                          className="mx-btn mx-btn-ghost mx-btn-tiny"
+                          onClick={() => void enableTotp()}
+                          disabled={mfaBusy || !totpCode.trim()}
+                        >
+                          {mfaBusy ? 'Verifying…' : 'Enable 2FA'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mx-btn mx-btn-ghost mx-btn-tiny"
+                      onClick={() => void beginTotpSetup()}
+                      disabled={mfaBusy}
+                    >
+                      Set up 2FA
+                    </button>
+                  )}
+                  {totpRecoveryCodes ? (
+                    <div className="mx-recovery-codes">
+                      <strong>Save these recovery codes now — shown once:</strong>
+                      <ul>
+                        {totpRecoveryCodes.map((code) => (
+                          <li key={code}>
+                            <code>{code}</code>
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        type="button"
+                        className="mx-btn mx-btn-ghost mx-btn-tiny"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(totpRecoveryCodes.join('\n'))
+                          setMfaNotice('Recovery codes copied.')
+                        }}
+                      >
+                        Copy codes
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+                <div className="mx-security-block">
+                  <strong>Passkeys</strong>
+                  {mfaStatus.passkeys.length === 0 ? (
+                    <p className="mx-meta-line">No passkeys registered.</p>
+                  ) : (
+                    <ul className="mx-settings-list">
+                      {mfaStatus.passkeys.map((passkey) => (
+                        <li key={passkey.id}>
+                          <div>
+                            <strong>{passkey.name}</strong>
+                            <small>
+                              Added {formatShortDate(Date.parse(passkey.createdAt))}
+                              {passkey.lastUsedAt
+                                ? ` · last used ${formatRelative(passkey.lastUsedAt)}`
+                                : ' · never used'}
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            className="mx-btn mx-btn-ghost mx-btn-tiny"
+                            onClick={() => void removePasskey(passkey.id)}
+                            disabled={mfaBusy}
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mx-filter-checks">
+                    <input
+                      className="mx-input"
+                      placeholder="Passkey name (e.g. MacBook Touch ID)"
+                      value={passkeyName}
+                      onChange={(event) => setPasskeyName(event.target.value)}
+                      disabled={mfaBusy}
+                    />
+                    <button
+                      type="button"
+                      className="mx-btn mx-btn-ghost mx-btn-tiny"
+                      onClick={() => void addPasskey()}
+                      disabled={mfaBusy}
+                    >
+                      {mfaBusy ? 'Waiting…' : 'Add passkey'}
+                    </button>
+                  </div>
+                </div>
+                {mfaNotice ? (
+                  <p className="mx-notify-note" role="status">
+                    {mfaNotice}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="mx-settings-section">
                 <h3>API tokens</h3>
                 <p className="mx-meta-line">
                   Bearer tokens for scripts and CLI access (<code>Authorization: Bearer …</code>).
@@ -2197,7 +2918,24 @@ function MailWorkspace({
                       }}
                     />
                   </label>
+                  <label className="mx-btn mx-btn-ghost mx-btn-tiny mx-file-btn">
+                    {mailImportBusy ? 'Importing…' : 'Import mail (.mbox/.eml)'}
+                    <input
+                      type="file"
+                      accept=".mbox,.eml,message/rfc822"
+                      disabled={mailImportBusy}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file) void importMailFile(file)
+                      }}
+                    />
+                  </label>
                 </div>
+                <p className="mx-meta-line">
+                  Mail archives are appended to INBOX on Zoho and indexed on the next sync (up to
+                  500 messages / 10 MB per file).
+                </p>
               </div>
 
               <p className="mx-meta-line">
@@ -2363,25 +3101,30 @@ function ComposerOverlay({
   initial,
   signature,
   onClose,
-  onSent,
+  onSendResult,
   onDraftSaved,
 }: {
   accountId: string
   initial: ComposerDraft
   signature: string
   onClose: () => void
-  onSent: () => Promise<void>
+  onSendResult: (result: SendMessageResult, subject: string) => Promise<void>
   onDraftSaved: () => Promise<void>
 }) {
   const [to, setTo] = useState(initial.to)
   const [cc, setCc] = useState(initial.cc)
   const [subject, setSubject] = useState(initial.subject)
   const [text, setText] = useState(initial.text)
+  const [richMode, setRichMode] = useState(false)
+  const [htmlBody, setHtmlBody] = useState('')
+  const [scheduleAt, setScheduleAt] = useState('')
+  const editorRef = useRef<HTMLDivElement | null>(null)
   const [busy, setBusy] = useState(false)
   const [savingDraft, setSavingDraft] = useState(false)
   const [draftId, setDraftId] = useState<string | null>(initial.draftMessageId ?? null)
   const [error, setError] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<UploadAttachmentDto[]>([])
+  const [inlineCids, setInlineCids] = useState<Record<string, string>>({})
   const [attachmentBusy, setAttachmentBusy] = useState(false)
   const [activeAddressField, setActiveAddressField] = useState<'to' | 'cc' | null>(null)
   const [contactQuery, setContactQuery] = useState('')
@@ -2451,15 +3194,89 @@ function ComposerOverlay({
   }
 
   const outgoingAttachmentInputs = attachments.length
-    ? attachments.map((attachment) => ({ uploadId: attachment.id }))
+    ? attachments.map((attachment) => ({
+        uploadId: attachment.id,
+        contentId: inlineCids[attachment.id] || undefined,
+      }))
     : undefined
+
+  async function attachInlineImage(fileList: FileList | null) {
+    const file = fileList?.[0]
+    if (!file) return
+    if (attachments.length >= 5) {
+      setError('You can attach up to 5 files.')
+      return
+    }
+    if (!file.type.startsWith('image/')) {
+      setError('Inline images must be image files.')
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError(`${file.name} is larger than 10 MB.`)
+      return
+    }
+    setAttachmentBusy(true)
+    setError(null)
+    try {
+      const uploaded = await apiUploadAttachment(file)
+      const cid = `img-${uploaded.id.slice(-10)}-${Date.now().toString(36)}`
+      setAttachments((prev) => [...prev, uploaded])
+      setInlineCids((prev) => ({ ...prev, [uploaded.id]: cid }))
+      setRichMode(true)
+      const escapedName = uploaded.filename.replace(/"/g, '')
+      setHtmlBody((prev) => {
+        const base = prev.trim()
+          ? prev
+          : text.trim()
+            ? text
+                .split('\n')
+                .map((line) => `<div>${escapeHtmlText(line)}</div>`)
+                .join('')
+            : ''
+        return `${base}<p><img src="cid:${cid}" alt="${escapedName}"></p>`
+      })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not upload the image.')
+    } finally {
+      setAttachmentBusy(false)
+    }
+  }
+
+  function toggleRichMode() {
+    if (!richMode) {
+      const source =
+        htmlBody.trim() ||
+        text
+          .split('\n')
+          .map((line) => `<div>${escapeHtmlText(line) || '<br>'}</div>`)
+          .join('')
+      setHtmlBody(source)
+      setRichMode(true)
+    } else {
+      const plain = editorRef.current?.innerText ?? text
+      setText(plain)
+      setRichMode(false)
+    }
+  }
+
+  function formatRich(command: string, value?: string) {
+    editorRef.current?.focus()
+    document.execCommand(command, false, value)
+    setHtmlBody(editorRef.current?.innerHTML ?? htmlBody)
+    setText(editorRef.current?.innerText ?? text)
+  }
 
   async function closeWithAutoSave() {
     if (busy || savingDraft || attachmentBusy) return
     const sig = signature.trim()
     const meaningfulText = !initial.draftMessageId && text.trim() === sig ? '' : text.trim()
     const hasContent = Boolean(
-      to.trim() || cc.trim() || subject.trim() || meaningfulText || attachments.length,
+      to.trim() ||
+        cc.trim() ||
+        subject.trim() ||
+        meaningfulText ||
+        htmlBody.trim() ||
+        attachments.length,
     )
     const changed =
       to !== initial.to ||
@@ -2508,13 +3325,15 @@ function ComposerOverlay({
     }
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
+  async function sendMessage(scheduledAt?: string) {
     if (busy || attachmentBusy) return
     if (!to.trim()) {
       setError('Add at least one recipient.')
       return
     }
+    const richHtml = richMode ? editorRef.current?.innerHTML ?? htmlBody : ''
+    const plainFallback =
+      richMode ? (editorRef.current?.innerText ?? text) : text
     setBusy(true)
     setError(null)
     try {
@@ -2523,20 +3342,26 @@ function ComposerOverlay({
         to: to.trim(),
         cc: cc.trim() || undefined,
         subject,
-        text,
+        text: plainFallback,
+        html: richMode && richHtml.trim() ? richHtml : undefined,
         attachments: outgoingAttachmentInputs,
         inReplyTo: initial.inReplyTo || undefined,
         draftMessageId: draftId || undefined,
+        ...(scheduledAt
+          ? { scheduledAt }
+          : { undoSeconds: 5 }),
       })
-      if (!result.savedToSent) {
-        // Sent to Zoho but the Sent-folder copy failed; still delivered.
-      }
-      await onSent()
+      await onSendResult(result, subject)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not send the message.')
     } finally {
       setBusy(false)
     }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    await sendMessage()
   }
 
   return (
@@ -2692,27 +3517,109 @@ function ComposerOverlay({
               disabled={busy}
             />
           </label>
-          <label className="mx-field">
-            <span>Message</span>
-            <textarea
-              className="mx-input mx-composer-text"
-              name="text"
-              rows={10}
-              placeholder="Write your message…"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              disabled={busy}
-            />
-          </label>
+          <div className="mx-field">
+            <span className="mx-rich-head">
+              Message
+              <button type="button" className="mx-link mx-rich-toggle" onClick={toggleRichMode}>
+                {richMode ? 'Plain text' : 'Rich text'}
+              </button>
+            </span>
+            {richMode ? (
+              <>
+                <div className="mx-rich-toolbar" role="toolbar" aria-label="Formatting">
+                  <button type="button" onClick={() => formatRich('bold')} aria-label="Bold">
+                    <b>B</b>
+                  </button>
+                  <button type="button" onClick={() => formatRich('italic')} aria-label="Italic">
+                    <i>I</i>
+                  </button>
+                  <button type="button" onClick={() => formatRich('underline')} aria-label="Underline">
+                    <u>U</u>
+                  </button>
+                  <button type="button" onClick={() => formatRich('insertUnorderedList')}>
+                    • List
+                  </button>
+                  <button type="button" onClick={() => formatRich('insertOrderedList')}>
+                    1. List
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = window.prompt('Link URL (https://…)')
+                      if (url) formatRich('createLink', url)
+                    }}
+                  >
+                    Link
+                  </button>
+                  {attachments.length < 5 ? (
+                    <label className="mx-attach-label mx-inline-img-btn">
+                      {attachmentBusy ? 'Uploading…' : '🖼 Inline image'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="mx-visually-hidden"
+                        disabled={busy || savingDraft || attachmentBusy}
+                        onChange={(event) => {
+                          const files = event.currentTarget.files
+                          void attachInlineImage(files)
+                          event.currentTarget.value = ''
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                </div>
+                <div
+                  ref={editorRef}
+                  className="mx-input mx-composer-text mx-rich-editor"
+                  contentEditable={!busy}
+                  suppressContentEditableWarning
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-label="Message"
+                  dangerouslySetInnerHTML={{ __html: htmlBody }}
+                  onInput={(event) => {
+                    setHtmlBody(event.currentTarget.innerHTML)
+                    setText(event.currentTarget.innerText)
+                  }}
+                />
+              </>
+            ) : (
+              <textarea
+                className="mx-input mx-composer-text"
+                name="text"
+                rows={10}
+                placeholder="Write your message…"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                disabled={busy}
+              />
+            )}
+          </div>
           <div className="mx-composer-attachments">
             {attachments.map((attachment) => (
               <span key={attachment.id} className="mx-attach-chip">
                 📎 {attachment.filename}
+                {inlineCids[attachment.id] ? <small>inline</small> : null}
                 <small>{formatBytes(attachment.sizeBytes)}</small>
                 <button
                   type="button"
                   aria-label={`Remove ${attachment.filename}`}
-                  onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== attachment.id))}
+                  onClick={() => {
+                    setAttachments((prev) => prev.filter((item) => item.id !== attachment.id))
+                    setInlineCids((prev) => {
+                      const next = { ...prev }
+                      delete next[attachment.id]
+                      return next
+                    })
+                    if (inlineCids[attachment.id]) {
+                      setHtmlBody((prev) =>
+                        prev.replace(
+                          new RegExp(`<img[^>]*src="cid:${inlineCids[attachment.id]}"[^>]*>`, 'g'),
+                          '',
+                        ),
+                      )
+                    }
+                  }}
                   disabled={busy || savingDraft || attachmentBusy}
                 >
                   ×
@@ -2743,8 +3650,32 @@ function ComposerOverlay({
             </p>
           ) : null}
           <p className="mx-composer-autosave-hint">
-            Closing saves this draft to Zoho Drafts automatically.
+            Closing saves this draft to Zoho Drafts (plain-text body). Sends wait 5 seconds so you can
+            Undo.
           </p>
+          <div className="mx-composer-schedule">
+            <label>
+              <span>Schedule for</span>
+              <input
+                type="datetime-local"
+                className="mx-input mx-snooze-at"
+                aria-label="Schedule send time"
+                value={scheduleAt}
+                onChange={(event) => setScheduleAt(event.target.value)}
+                disabled={busy || savingDraft || attachmentBusy}
+              />
+            </label>
+            <button
+              type="button"
+              className="mx-btn mx-btn-ghost"
+              onClick={() =>
+                void sendMessage(new Date(scheduleAt).toISOString())
+              }
+              disabled={busy || savingDraft || attachmentBusy || !scheduleAt}
+            >
+              Schedule send
+            </button>
+          </div>
           <div className="mx-composer-actions">
             {draftId && initial.draftMessageId ? (
               <button

@@ -1,6 +1,13 @@
+import { startAuthentication } from '@simplewebauthn/browser'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { ApiError, apiLogin, apiSignup } from '~/lib/api'
+import {
+  ApiError,
+  apiLogin,
+  apiPasskeyLoginOptions,
+  apiPasskeyLoginVerify,
+  apiSignup,
+} from '~/lib/api'
 
 type Mode = 'login' | 'signup'
 
@@ -11,6 +18,9 @@ export function AuthScreen() {
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [mfaCode, setMfaCode] = useState('')
+  const [mfaNeeded, setMfaNeeded] = useState(false)
+  const [passkeyBusy, setPasskeyBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -36,19 +46,62 @@ export function AuthScreen() {
           displayName: displayName.trim() || undefined,
         })
       } else {
-        await apiLogin({ email: cleanEmail, password })
+        const code = mfaCode.trim()
+        await apiLogin({
+          email: cleanEmail,
+          password,
+          ...(code ? (/^\d{6}$/.test(code) ? { totp: code } : { recoveryCode: code }) : {}),
+        })
       }
       await queryClient.invalidateQueries({ queryKey: ['me'] })
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.code === 'two_factor_required' || err.code === 'invalid_two_factor')
+      ) {
+        setMfaNeeded(true)
+      }
       setError(err instanceof ApiError ? err.message : 'Could not reach the MailX server.')
     } finally {
       setBusy(false)
     }
   }
 
+  async function signInWithPasskey() {
+    const cleanEmail = email.trim()
+    if (!cleanEmail) {
+      setError('Enter your email address first, then use your passkey.')
+      return
+    }
+    setPasskeyBusy(true)
+    setError(null)
+    try {
+      const { challengeId, options } = await apiPasskeyLoginOptions(cleanEmail)
+      const credential = await startAuthentication({
+        optionsJSON: options as unknown as Parameters<typeof startAuthentication>[0]['optionsJSON'],
+      })
+      await apiPasskeyLoginVerify(
+        cleanEmail,
+        challengeId,
+        credential as unknown as Record<string, unknown>,
+      )
+      await queryClient.invalidateQueries({ queryKey: ['me'] })
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Passkey sign-in was cancelled or is not supported in this browser.',
+      )
+    } finally {
+      setPasskeyBusy(false)
+    }
+  }
+
   function switchMode(next: Mode) {
     setMode(next)
     setError(null)
+    setMfaNeeded(false)
+    setMfaCode('')
   }
 
   return (
@@ -144,15 +197,42 @@ export function AuthScreen() {
             </div>
           </label>
 
+          {mode === 'login' && mfaNeeded ? (
+            <label className="mx-field">
+              <span>Two-factor code</span>
+              <input
+                className="mx-input"
+                name="mfaCode"
+                autoComplete="one-time-code"
+                placeholder="6-digit code or recovery code"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                disabled={busy}
+                required
+              />
+            </label>
+          ) : null}
+
           {error ? (
             <p className="mx-error" role="alert">
               {error}
             </p>
           ) : null}
 
-          <button className="mx-btn mx-btn-primary" type="submit" disabled={busy}>
+          <button className="mx-btn mx-btn-primary" type="submit" disabled={busy || passkeyBusy}>
             {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
           </button>
+
+          {mode === 'login' ? (
+            <button
+              className="mx-btn mx-btn-ghost"
+              type="button"
+              onClick={() => void signInWithPasskey()}
+              disabled={busy || passkeyBusy}
+            >
+              {passkeyBusy ? 'Waiting for passkey…' : 'Sign in with a passkey'}
+            </button>
+          ) : null}
         </form>
 
         <p className="mx-auth-switch">

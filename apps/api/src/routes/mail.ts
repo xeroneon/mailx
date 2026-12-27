@@ -70,6 +70,8 @@ import {
   indexAttachmentsForMessage,
   pruneAttachmentCache,
 } from '../mail/attachment-cache.ts'
+import { htmlToText, sanitizeMailHtml } from '../mail/html.ts'
+import type { ScheduledSendService } from '../mail/scheduled.ts'
 import { indexAttachmentText } from '@mailx/db'
 import { credentialsFromAccount, type MailGateway } from '../mail/types.ts'
 import {
@@ -87,6 +89,7 @@ export type MailRouteDeps = {
   gateway: MailGateway
   engine?: SyncEngine
   sendRaw?: RawMailer
+  scheduled: ScheduledSendService
   authDeps: AuthDeps
 }
 
@@ -109,16 +112,16 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
 
   /** Resolve user-owned staged uploads into raw MIME attachment inputs. */
   function resolveOutgoingAttachments(
-    uploadIds: string[] | undefined,
+    items: Array<{ uploadId: string; contentId?: string }> | undefined,
     userId: string,
   ):
     | { ok: true; attachments: import('../mail/send.ts').RawAttachmentInput[] }
     | { ok: false; message: string } {
-    if (!uploadIds?.length) return { ok: true, attachments: [] }
+    if (!items?.length) return { ok: true, attachments: [] }
     const attachments: import('../mail/send.ts').RawAttachmentInput[] = []
     let total = 0
-    for (const uploadId of uploadIds) {
-      const upload = getUploadForUser(db, uploadId, userId)
+    for (const item of items) {
+      const upload = getUploadForUser(db, item.uploadId, userId)
       if (!upload || !existsSync(upload.storedPath)) {
         return {
           ok: false,
@@ -133,6 +136,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         filename: upload.filename,
         contentType: upload.contentType,
         content: readFileSync(upload.storedPath),
+        contentId: item.contentId?.trim() || null,
       })
     }
     return { ok: true, attachments }
@@ -733,12 +737,33 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         ...(body.inReplyTo ? [body.inReplyTo] : []),
       ]),
     ]
-    const attachmentsResult = resolveOutgoingAttachments(
-      body.attachments?.map((attachment) => attachment.uploadId),
-      user.id,
-    )
+    const attachmentsResult = resolveOutgoingAttachments(body.attachments, user.id)
     if (!attachmentsResult.ok) {
       return fail(reply, 400, ERROR_CODES.validation, attachmentsResult.message)
+    }
+    // M10: rich HTML (sanitized, cid-only images) with plain-text fallback.
+    const html = body.html?.trim() ? sanitizeMailHtml(body.html.trim()) : undefined
+    const text = body.text.trim() ? body.text : html ? htmlToText(html) : body.text
+    let scheduledFor: number | null = null
+    if (body.scheduledAt !== undefined && body.undoSeconds !== undefined) {
+      return fail(
+        reply,
+        400,
+        ERROR_CODES.validation,
+        'Choose either a scheduled time or undo-send, not both.',
+      )
+    }
+    if (body.scheduledAt !== undefined) {
+      const at = Date.parse(body.scheduledAt)
+      if (!Number.isFinite(at) || at <= ts + 1000) {
+        return fail(reply, 400, ERROR_CODES.validation, 'Schedule time must be in the future.')
+      }
+      if (at > ts + 366 * 24 * 60 * 60 * 1000) {
+        return fail(reply, 400, ERROR_CODES.validation, 'Schedule time is too far in the future (max 1 year).')
+      }
+      scheduledFor = at
+    } else if (body.undoSeconds !== undefined) {
+      scheduledFor = ts + body.undoSeconds * 1000
     }
     const raw = await buildRawMessage({
       fromEmail: account.email,
@@ -747,19 +772,53 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       cc,
       bcc,
       subject: body.subject?.trim() ?? '',
-      text: body.text,
+      text,
+      html,
       attachments: attachmentsResult.attachments,
       messageId,
       inReplyTo: body.inReplyTo || undefined,
       references,
       dateMs: ts,
     })
+    const recipients = [...to, ...cc, ...bcc].map((address) => address.email)
     const creds = credentialsFromAccount(account)
+    if (scheduledFor !== null) {
+      // M10: undo-send / scheduled-send — store the already-built raw MIME
+      // message and let ScheduledSendService deliver at the due time.
+      const queued = deps.scheduled.enqueue({
+        userId: user.id,
+        accountId: account.id,
+        raw,
+        recipients,
+        subject: body.subject?.trim() ?? '',
+        scheduledFor,
+      })
+      discardUploads(
+        body.attachments?.map((attachment) => attachment.uploadId),
+        user.id,
+      )
+      if (body.draftMessageId) {
+        try {
+          await removeDraftByRfcId(account, body.draftMessageId)
+        } catch (err) {
+          req.log.warn({ err, accountId: account.id }, 'queued send draft cleanup failed')
+        }
+      }
+      return reply.send({
+        ok: true,
+        data: {
+          sent: false as const,
+          scheduled: true as const,
+          scheduledId: queued.id,
+          scheduledFor: new Date(queued.scheduledFor).toISOString(),
+        },
+      })
+    }
     const sendRaw = deps.sendRaw ?? sendRawViaSmtp
     try {
       await sendRaw(creds, raw, {
         from: account.email,
-        to: [...to, ...cc, ...bcc].map((address) => address.email),
+        to: recipients,
       })
     } catch (err) {
       req.log.error({ err, accountId: account.id }, 'mail send failed at SMTP')
@@ -934,10 +993,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     const rfcId = existingId ?? messageIdFor(ts, account.email)
     let rawAttachments: import('../mail/send.ts').RawAttachmentInput[] = []
     if (body.attachments) {
-      const attachmentsResult = resolveOutgoingAttachments(
-        body.attachments.map((attachment) => attachment.uploadId),
-        user.id,
-      )
+      const attachmentsResult = resolveOutgoingAttachments(body.attachments, user.id)
       if (!attachmentsResult.ok) {
         return fail(reply, 400, ERROR_CODES.validation, attachmentsResult.message)
       }
@@ -958,6 +1014,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
               filename: att.filename,
               contentType: att.contentType,
               content: readFileSync(att.storedPath),
+              contentId: att.contentId,
             })
           }
         }
@@ -1140,9 +1197,17 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         attachmentsDir: join(config.dataDir, 'attachments'),
       })
     }
+    const wantsInline =
+      (req.query as { inline?: string } | undefined)?.inline === '1' &&
+      /^image\/(?:png|jpe?g|gif|webp)$/i.test(attachment.contentType)
     reply
       .header('Content-Type', attachment.contentType || 'application/octet-stream')
-      .header('Content-Disposition', fileNameDisposition(attachment.filename))
+      .header(
+        'Content-Disposition',
+        wantsInline
+          ? `inline; ${fileNameDisposition(attachment.filename).replace(/^attachment; /, '')}`
+          : fileNameDisposition(attachment.filename),
+      )
       .header('X-Content-Type-Options', 'nosniff')
       .header('Content-Security-Policy', "sandbox; default-src 'none'")
       .header('Cache-Control', 'private, max-age=3600')

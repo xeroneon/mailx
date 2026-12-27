@@ -1,11 +1,18 @@
 import type {
+  CreateFilterInput,
+  ImportMailData,
   MailAccount,
+  MailFilter,
   MailFolder,
   MeData,
   MessageDetail,
   MessageSummary,
+  MfaStatusData,
+  PasskeyInfo,
   SaveDraftInput,
+  ScheduledSend,
   SendMessageInput,
+  UpdateFilterInput,
 } from '@mailx/contract'
 
 export class ApiError extends Error {
@@ -56,7 +63,12 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
 
 export const apiMe = () => apiRequest<MeData>('/api/v1/auth/me')
 
-export const apiLogin = (input: { email: string; password: string }) =>
+export const apiLogin = (input: {
+  email: string
+  password: string
+  totp?: string
+  recoveryCode?: string
+}) =>
   apiRequest<unknown>('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify({ ...input, client: 'browser' }),
@@ -107,10 +119,117 @@ export const apiThread = (messageId: string) =>
     `/api/v1/messages/${encodeURIComponent(messageId)}/thread`,
   )
 
+export type SendMessageResult =
+  | { sent: true; savedToSent: boolean }
+  | { sent: false; scheduled: true; scheduledId: string; scheduledFor: string }
+
 export const apiSendMessage = (input: SendMessageInput) =>
-  apiRequest<{ sent: true; savedToSent: boolean }>('/api/v1/messages/send', {
+  apiRequest<SendMessageResult>('/api/v1/messages/send', {
     method: 'POST',
     body: JSON.stringify(input),
+  })
+
+// ── M10: folders, filters, scheduled sends, passkeys/2FA, archive import ────
+export const apiCreateFolder = (accountId: string, name: string) =>
+  apiRequest<{ created: true; folderId: string | null }>('/api/v1/folders', {
+    method: 'POST',
+    body: JSON.stringify({ accountId, name }),
+  })
+
+export const apiFilters = () => apiRequest<{ filters: MailFilter[] }>('/api/v1/filters')
+
+export const apiCreateFilter = (input: CreateFilterInput) =>
+  apiRequest<{ filter: MailFilter }>('/api/v1/filters', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+
+export const apiUpdateFilter = (id: string, input: UpdateFilterInput) =>
+  apiRequest<{ filter: MailFilter }>(`/api/v1/filters/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+
+export const apiDeleteFilter = (id: string) =>
+  apiRequest<{ deleted: true }>(`/api/v1/filters/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+
+export const apiScheduledSends = () =>
+  apiRequest<{ sends: ScheduledSend[] }>('/api/v1/scheduled-sends')
+
+export const apiCancelScheduledSend = (id: string) =>
+  apiRequest<{ cancelled: true }>(`/api/v1/scheduled-sends/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+
+export const apiRetryScheduledSend = (id: string) =>
+  apiRequest<{ scheduled: true; scheduledFor: string }>(
+    `/api/v1/scheduled-sends/${encodeURIComponent(id)}/retry`,
+    { method: 'POST' },
+  )
+
+export const apiMfaStatus = () => apiRequest<MfaStatusData>('/api/v1/auth/mfa')
+
+export const apiTotpSetup = () =>
+  apiRequest<{ secret: string; otpauthUri: string }>('/api/v1/auth/2fa/setup', {
+    method: 'POST',
+    body: '{}',
+  })
+
+export const apiTotpEnable = (code: string) =>
+  apiRequest<{ enabled: true; recoveryCodes: string[] }>('/api/v1/auth/2fa/enable', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  })
+
+export const apiTotpDisable = (code: string) =>
+  apiRequest<{ disabled: true }>('/api/v1/auth/2fa/disable', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  })
+
+export const apiPasskeyRegisterOptions = () =>
+  apiRequest<{ challengeId: string; options: Record<string, unknown> }>(
+    '/api/v1/auth/passkeys/register/options',
+    { method: 'POST', body: '{}' },
+  )
+
+export const apiPasskeyRegisterVerify = (
+  challengeId: string,
+  credential: Record<string, unknown>,
+  name?: string,
+) =>
+  apiRequest<{ passkey: PasskeyInfo }>('/api/v1/auth/passkeys/register/verify', {
+    method: 'POST',
+    body: JSON.stringify({ challengeId, credential, name }),
+  })
+
+export const apiDeletePasskey = (id: string) =>
+  apiRequest<{ deleted: true }>(`/api/v1/auth/passkeys/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+
+export const apiPasskeyLoginOptions = (email: string) =>
+  apiRequest<{ challengeId: string; options: Record<string, unknown> }>(
+    '/api/v1/auth/passkeys/login/options',
+    { method: 'POST', body: JSON.stringify({ email }) },
+  )
+
+export const apiPasskeyLoginVerify = (
+  email: string,
+  challengeId: string,
+  credential: Record<string, unknown>,
+) =>
+  apiRequest<unknown>('/api/v1/auth/passkeys/login/verify', {
+    method: 'POST',
+    body: JSON.stringify({ email, challengeId, credential }),
+  })
+
+export const apiImportMail = (uploadId: string, accountId: string, folderId?: string) =>
+  apiRequest<ImportMailData>('/api/v1/import/mail', {
+    method: 'POST',
+    body: JSON.stringify({ uploadId, accountId, folderId }),
   })
 
 export const apiSaveDraft = (input: SaveDraftInput) =>

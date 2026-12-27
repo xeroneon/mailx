@@ -79,6 +79,8 @@ class MailXController(private val app: MailXApplication) {
 
     var boot by mutableStateOf(Boot.Checking)
         private set
+    var mfaRequired by mutableStateOf(false)
+        private set
     var offlineCacheActive by mutableStateOf(false)
         private set
     var me by mutableStateOf<MeData?>(null)
@@ -191,9 +193,9 @@ class MailXController(private val app: MailXApplication) {
         error = null
     }
 
-    fun signInAsync(origin: String, email: String, password: String) {
+    fun signInAsync(origin: String, email: String, password: String, mfaCode: String? = null) {
         if (busy) return
-        scope.launch { signIn(origin, email, password) }
+        scope.launch { signIn(origin, email, password, mfaCode) }
     }
 
     fun signOutAsync() {
@@ -1331,13 +1333,17 @@ class MailXController(private val app: MailXApplication) {
         }
     }
 
-    suspend fun signIn(origin: String, email: String, password: String) {
+    suspend fun signIn(origin: String, email: String, password: String, mfaCode: String? = null) {
         if (busy) return
         busy = true
         error = null
         val deviceName = AuthRules.deviceName(Build.MANUFACTURER, Build.MODEL)
-        when (val res = app.api.login(origin, email, password, deviceName)) {
+        val code = mfaCode?.trim()?.takeIf { it.isNotEmpty() }
+        val totp = code?.takeIf { Regex("^\\d{6}$").matches(it) }
+        val recovery = code?.takeIf { totp == null }
+        when (val res = app.api.login(origin, email, password, deviceName, totp, recovery)) {
             is ApiResult.Ok -> {
+                mfaRequired = false
                 val data = res.value
                 val issued = data.token
                 if (issued == null) {
@@ -1355,7 +1361,12 @@ class MailXController(private val app: MailXApplication) {
                     boot = Boot.SignedIn
                 }
             }
-            is ApiResult.Err -> error = res.message
+            is ApiResult.Err -> {
+                if (res.code == "two_factor_required" || res.code == "invalid_two_factor") {
+                    mfaRequired = true
+                }
+                error = res.message
+            }
         }
         busy = false
     }
