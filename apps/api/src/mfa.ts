@@ -63,16 +63,17 @@ export function totpStep(nowMs: number): number {
 }
 
 /**
- * Verify a 6-digit TOTP. The default ±10 step window (±5 minutes) tolerates
- * self-hosted host clock drift (Egghead currently runs ~4 minutes ahead) while
- * still rejecting replayed steps via `lastUsedStep`.
+ * Verify a 6-digit TOTP (±1 step = ±30s clock skew) with replay protection
+ * via `lastUsedStep`. Tower NTP is configured with four upstream servers
+ * (see docs/DEPLOY.md M10 clock fix); the optional `skewSteps` window exists
+ * only for diagnosing hosts with broken clocks.
  */
 export function verifyTotp(
   secret: string,
   code: string,
   nowMs: number,
   lastUsedStep?: number | null,
-  skewSteps = 10,
+  skewSteps = 1,
 ): { ok: true; step: number } | { ok: false } {
   const clean = code.replace(/\s+/g, '')
   if (!/^\d{6}$/.test(clean)) return { ok: false }

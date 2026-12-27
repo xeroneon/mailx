@@ -381,19 +381,24 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
   recovery codes, passkey add/remove), and Data → Import mail (.mbox/.eml) next
   to Import JSON; sidebar `+ New folder` inline form; `mx-undo-notice` banner
   with Undo on 5s queued sends. No service worker cache version change (v3).
-- **Clock-skew pitfalls (live):** Tower/Egghead system clock runs ~4 minutes
-  ahead of real/Cloudflare time; `ntpd` config only has local clock (no upstream
-  NTP servers). Consequences and handling:
-  (1) TOTP verification widened to ±10 steps (±5 min) with replay protection via
-  `lastUsedStep`; enrollment no longer consumes the step, so first login works
-  immediately. Still recommend adding upstream NTP servers to `/etc/ntp.conf`
-  on Tower (stop-and-ask config write).
-  (2) Undo-send originally failed to show the Undo bar because the web compared
-  `scheduledFor` to device `Date.now()`; fixed by returning `undoSeconds` and
-  scheduling the bar from that relative duration.
-  (3) Scheduled-send server validation compares `scheduledAt` to server `ts`,
-  so scheduling within the 4-minute skew is rejected; fix clock to fully
-  resolve. Live scheduled test used real now+265s (server now+25s) and delivered.
+- **Clock-skew issue (fixed 2026-12-27):** Tower/Egghead system clock was ~4
+  minutes fast because `/etc/ntp.conf.orig` had no upstream servers and ntpd
+  had been running since Dec 2 (association stuck `.INIT.`). Fixed by setting
+  `/boot/config/ident.cfg` `NTP_SERVER1–4` to `time.google.com`,
+  `time.cloudflare.com`, `0.pool.ntp.org`, `1.pool.ntp.org` (backup
+  `/boot/config/ident.cfg.bak-20261227`) and running
+  `/etc/rc.d/rc.ntpd restart`; ntpd stepped the clock and is now synchronized
+  (`ntpq -p` shows reachable stratum-2 peers, offset a few ms). Config
+  survives reboot because Unraid regenerates `/etc/ntp.conf` from
+  `ident.cfg`. MailX handling that remains useful regardless:
+  (1) TOTP window was temporarily widened to ±10 steps during the outage;
+  restored to standard ±1 step with `lastUsedStep` replay protection once the
+  clock was corrected. 2FA enrollment does not consume the step.
+  (2) Undo-send now keys off server-echoed `undoSeconds` rather than
+  `scheduledFor - Date.now()`, so a skewed phone clock can never hide the Undo
+  bar.
+  (3) Scheduled-send validation compares `scheduledAt` to server time; now
+  aligned with real time, so scheduling a few minutes ahead works normally.
 - **Live verification:** 2FA setup → enable → no-code login 401
   `two_factor_required` → code login 200 → disable 200 (`totpEnabled=false`,
   recovery codes 0); filters create/pause/delete; rich send with inline PNG
