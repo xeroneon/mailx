@@ -5,8 +5,19 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.7.1 latest (`android-v1.7.1`, release id 226, asset id 202) — Space Glow
-"Nebula Envelope" launcher/in-app icon.** `mailx-native-v1.7.1.apk`
+**Status: v1.8.0 latest (`android-v1.8.0`, release id 230, asset id 205) — Paper Signal
+icon release.** `mailx-native-v1.8.0.apk` (8,324,910 bytes, SHA-256
+`0125359b3dc39ad86ba2a900291887e02438c1948b887c82fafb7f72cc49115b`,
+versionCode 10800, 22/22 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.8.0`
+— new adaptive background/foreground/monochrome layers, 24dp status glyph,
+matching Compose `LogoMark` (paper + lime wedge + ink chamfered slab + envelope
++ lime seal); no mail/API changes (compatible with server 2.4.x). Built from
+clean detached worktree `~/mailx-v1.8.0-wk` at `c6cbb36`; **source signing env
+with `set -a; source ~/.secrets/xeroneon-mailx-android-signing.env; set +a`**.
+
+v1.7.1 (`android-v1.7.1`, release id 226, asset id 202) — Space Glow
+"Nebula Envelope" launcher/in-app icon. `mailx-native-v1.7.1.apk`
 (8,328,674 bytes, SHA-256
 `c53b72ac209a3a9e394d8c880b9af03db83be834d36e77a72431ab2825683e63`,
 versionCode 10701, 22/22 JVM tests) at
