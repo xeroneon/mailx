@@ -83,6 +83,23 @@ export function folderRole(name: string, specialUse?: string | null): FolderRole
   return NAME_ROLES[last] ?? 'other'
 }
 
+/**
+ * Folders that can receive new mail the user should be notified about.
+ * Zoho routes incoming mail server-side into Notification/Newsletter (and
+ * custom folders); only Sent/Drafts/Trash/Spam/Snoozed/Archive/Templates are
+ * non-inbound bookkeeping folders.
+ */
+const NOTIFIABLE_ROLES: ReadonlySet<FolderRole> = new Set<FolderRole>([
+  'inbox',
+  'notification',
+  'newsletter',
+  'other',
+])
+
+export function isNotifiableFolderRole(role: FolderRole): boolean {
+  return NOTIFIABLE_ROLES.has(role)
+}
+
 const ROLE_ORDER: Record<FolderRole, number> = {
   inbox: 0,
   notification: 1,

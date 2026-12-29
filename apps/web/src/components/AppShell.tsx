@@ -8,6 +8,7 @@ import {
   apiArchiveMessage,
   apiBulkMessages,
   apiCancelScheduledSend,
+  apiAddContact,
   apiConnectAccount,
   apiContacts,
   apiCreateFilter,
@@ -380,6 +381,8 @@ function MailWorkspace({
   const [searchInput, setSearchInput] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
+  const [contactBusyEmail, setContactBusyEmail] = useState<string | null>(null)
+  const [contactNotice, setContactNotice] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [selectMode, setSelectMode] = useState(false)
   const [bulkBusy, setBulkBusy] = useState(false)
@@ -513,6 +516,14 @@ function MailWorkspace({
   const folders = foldersQuery.data?.folders ?? []
 
   useEffect(() => {
+    if (typeof window === 'undefined') return
+    const message = new URLSearchParams(window.location.search).get('message')
+    if (!message) return
+    setMessageId(message)
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
+
+  useEffect(() => {
     if (folders.length === 0) return
     if (folderId && folders.some((f) => f.id === folderId)) return
     const inbox = folders.find((f) => f.role === 'inbox') ?? folders[0]
@@ -565,6 +576,7 @@ function MailWorkspace({
       lastMessageIdRef.current = messageId
       autoReadRef.current = null
       setActionError(null)
+      setContactNotice(null)
     }
     if (!detail || detail.seen || autoReadRef.current === detail.id) return
     autoReadRef.current = detail.id
@@ -609,6 +621,26 @@ function MailWorkspace({
       if (!nextRead) setMessageId(null)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not update read state.')
+    }
+  }
+
+  async function handleAddContact(from: MessageDetail['from']) {
+    const first = from[0]
+    const email = first?.email?.trim()
+    if (!email) return
+    setContactBusyEmail(email)
+    setContactNotice(null)
+    try {
+      const res = await apiAddContact(email, first?.name?.trim() || undefined)
+      const label = res.contact.name || email
+      setContactNotice(
+        res.created ? `${label} added to ContactsX.` : `${label} is already in ContactsX.`,
+      )
+      void queryClient.invalidateQueries({ queryKey: ['contacts'] })
+    } catch (err) {
+      setContactNotice(err instanceof Error ? err.message : 'Could not add to ContactsX.')
+    } finally {
+      setContactBusyEmail(null)
     }
   }
 
@@ -1967,6 +1999,11 @@ function MailWorkspace({
                   })}
                   {detail.starred ? ' · ★' : ''}
                 </div>
+                {contactNotice ? (
+                  <div className="mx-meta-line" role="status">
+                    {contactNotice}
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -1985,6 +2022,16 @@ function MailWorkspace({
               >
                 {detail.seen ? 'Mark unread' : 'Mark read'}
               </button>
+              {detail.from[0]?.email ? (
+                <button
+                  className="mx-btn mx-btn-ghost mx-btn-tiny"
+                  type="button"
+                  disabled={contactBusyEmail === detail.from[0]?.email}
+                  onClick={() => void handleAddContact(detail.from)}
+                >
+                  {contactBusyEmail === detail.from[0]?.email ? 'Adding…' : 'Add to ContactsX'}
+                </button>
+              ) : null}
               {['inbox', 'notification', 'other'].includes(
                 folders.find((folder) => folder.id === detail.folderId)?.role ?? '',
               ) ? (

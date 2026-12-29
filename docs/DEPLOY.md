@@ -429,6 +429,23 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
   192, deleted before publishing 193 in the releases repo). Asset anonymous
   download verified 200 with matching SHA.
 
+## Server 2.4.1 — notify for Zoho-sorted folders (live 2026-12-27)
+
+- **Problem:** Gmail auto-forwarding (`andrewvasquez0113@gmail.com` →
+  `xeroneon@xeroneon.dev`, `Return-Path: andrewvasquez0113+caf_=...@gmail.com`)
+  works, but Zoho files forwarded mail server-side into `Notification` /
+  `Newsletter` rather than `INBOX`. The sync engine only emitted new-mail
+  events for `role === 'inbox'`, so those emails arrived silently and never
+  showed in the default INBOX view.
+- **Fix:** `isNotifiableFolderRole()` in `packages/core/src/mail.ts` treats
+  `inbox`, `notification`, `newsletter` and `other` (custom folders) as
+  notifiable; `sent`, `drafts`, `trash`, `spam`, `snooze`, `archive` and
+  `templates` stay silent. Existing folder cursors prevent backlog pushes.
+- **Web deep link:** `/?message=<id>` (the push payload URL) now opens that
+  message in `AppShell` and strips the query string.
+- **Tests:** `apps/api/test/mail.test.ts` asserts Notification incremental mail
+  emits a new-mail event while Sent never does.
+
 ## First-run / clean-slate bootstrap (if ever rebuilding)
 
 1. Start the container with a fresh `/data` and `MAILX_ALLOW_SIGNUP=true`.

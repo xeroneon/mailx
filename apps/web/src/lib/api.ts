@@ -382,6 +382,12 @@ export const apiContacts = (query: string, limit = 8) =>
     `/api/v1/contacts?q=${encodeURIComponent(query)}&limit=${limit}`,
   )
 
+export const apiAddContact = (email: string, name?: string) =>
+  apiRequest<{ contact: ContactSuggestion; created: boolean }>('/api/v1/contacts/add', {
+    method: 'POST',
+    body: JSON.stringify({ email, ...(name ? { name } : {}) }),
+  })
+
 export type ApiTokenDto = {
   id: string
   name: string

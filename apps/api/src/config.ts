@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 
-export const MAILX_VERSION = '2.4.0'
+export const MAILX_VERSION = '2.4.1'
 export const DEFAULT_SESSION_TTL_DAYS = 30
 
 export type ApiConfig = {
@@ -32,6 +32,10 @@ export type ApiConfig = {
   /** M9: snooze restore retry cap + base backoff. */
   snoozeMaxAttempts: number
   snoozeBackoffMs: number
+  /** Optional ContactsX integration (M11): contacts autocomplete + Add to ContactsX. */
+  contactsxUrl: string
+  contactsxToken: string
+  contactsxTimeoutMs: number
 }
 
 function intFromEnv(raw: string | undefined, fallback: number): number {
@@ -82,6 +86,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
       intFromEnv(env.MAILX_ATTACHMENT_CACHE_TTL_DAYS, 30) * 24 * 60 * 60 * 1000,
     snoozeMaxAttempts: intFromEnv(env.MAILX_SNOOZE_MAX_ATTEMPTS, 5),
     snoozeBackoffMs: intFromEnv(env.MAILX_SNOOZE_BACKOFF_MS, 60_000),
+    contactsxUrl: (env.MAILX_CONTACTSX_URL?.trim() || '').replace(/\/+$/, ''),
+    contactsxToken: env.MAILX_CONTACTSX_TOKEN?.trim() || '',
+    contactsxTimeoutMs: intFromEnv(env.MAILX_CONTACTSX_TIMEOUT_MS, 3500),
   }
 }
 

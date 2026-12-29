@@ -1,6 +1,7 @@
 import {
   compareFolders,
   folderRole,
+  isNotifiableFolderRole,
   isSeenFlags,
   newId,
   threadRootKey,
@@ -281,7 +282,7 @@ export class SyncEngine {
                   }
                 }
                 if (
-                  role === 'inbox' &&
+                  isNotifiableFolderRole(role) &&
                   incremental &&
                   inserted.inserted &&
                   !filterMatched &&

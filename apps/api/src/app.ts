@@ -46,6 +46,7 @@ import { ScheduledSendService } from './mail/scheduled.ts'
 import { normalizeRecoveryCode, verifyTotp } from './mfa.ts'
 import { registerFilterRoutes } from './routes/filters.ts'
 import { registerFolderRoutes } from './routes/folders.ts'
+import { createContactsXClient } from './contactsx.ts'
 import { registerImportMailRoutes } from './routes/import-mail.ts'
 import { registerMailRoutes } from './routes/mail.ts'
 import { registerMfaRoutes } from './routes/mfa.ts'
@@ -64,6 +65,8 @@ export type AppOptions = {
   logger?: boolean
   gateway?: MailGateway
   engine?: SyncEngine
+  /** Optional fetch override for ContactsX integration tests. */
+  contactsxFetch?: typeof fetch
   sendRaw?: import('./mail/send.ts').RawMailer
   notifier?: PushNotifier
   scheduled?: ScheduledSendService
@@ -429,8 +432,14 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     })
   registerPushRoutes(app, { db, config, now, authDeps: deps, notifier })
 
-  // ── User settings + contacts derived from history (M5) ─────────────────────
-  registerSettingsRoutes(app, { db, now, authDeps: deps })
+  // ── User settings + contacts derived from history (M5) + ContactsX (M11) ──
+  const contactsx = createContactsXClient({
+    url: config.contactsxUrl,
+    token: config.contactsxToken,
+    timeoutMs: config.contactsxTimeoutMs,
+    fetchImpl: opts.contactsxFetch,
+  })
+  registerSettingsRoutes(app, { db, now, authDeps: deps, contactsx })
 
   // ── M6: API tokens, templates, snoozing ────────────────────────────────────
   registerTokenRoutes(app, { db, now, authDeps: deps })

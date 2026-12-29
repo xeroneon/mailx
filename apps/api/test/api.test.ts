@@ -47,7 +47,7 @@ describe('health', () => {
       ok: true,
       data: {
         name: 'mailx',
-        version: '2.4.0',
+        version: '2.4.1',
         status: 'ok',
         time: new Date(nowMs).toISOString(),
       },

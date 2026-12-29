@@ -6,7 +6,7 @@ A self-hosted mail client for your **Zoho Mail** mailbox: a fast web app and a
 native Android app, backed by a MailX server that syncs Zoho over IMAP/SMTP
 into a local indexed store. No Big Tech mail UI, no Google push.
 
-**Status: M10 complete — server 2.4.0, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
+**Status: M10 complete — server 2.4.1, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
 Signed APK:
 [`mailx-native-v1.7.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.7.0)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).

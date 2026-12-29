@@ -400,7 +400,7 @@ describe('sync + read routes', () => {
     expect(operatorOnly.statusCode).toBe(400)
   })
 
-  it('emits new-mail events for unseen incremental inbox envelopes only', async () => {
+  it('emits new-mail events for unseen incremental mail in inbox and sorted folders only', async () => {
     const { accountId } = await setupSynced()
     const events: Array<{ messageId: string; senderName: string; subject: string }> = []
     const pushEngine = new SyncEngine({
@@ -430,6 +430,32 @@ describe('sync + read routes', () => {
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({ senderName: 'Alice', subject: 'Fresh inbox note' })
     expect(events[0]!.messageId).toMatch(/^msg_/)
+
+    // Zoho routes forwarded/incoming mail server-side into Notification and
+    // Newsletter (and custom folders), so those folders must notify too.
+    const notification = gateway.store.folders.find(
+      (folder) => folder.path === 'Notification',
+    ) as FakeFolder
+    notification.uidNext = 4
+    notification.totalCount = 3
+    notification.unreadCount = 1
+    ;(gateway.store.envelopes.Notification ??= []).push(
+      env(3, 'Statement notification from your doctor', {
+        from: [{ name: 'Valley ENT', email: 'no-reply@example.com' }],
+        flags: [],
+      }),
+    )
+    // Sent mail is never a reason to notify, even if somehow unseen.
+    const sent = gateway.store.folders.find((folder) => folder.path === 'Sent') as FakeFolder
+    sent.uidNext = 3
+    sent.totalCount = 2
+    ;(gateway.store.envelopes.Sent ??= []).push(env(2, 'Sent note', { flags: [] }))
+    await pushEngine.syncAccount(accountId)
+    expect(events).toHaveLength(2)
+    expect(events[1]).toMatchObject({
+      senderName: 'Valley ENT',
+      subject: 'Statement notification from your doctor',
+    })
   })
 
   it('updates flags, moves/archives and trashes messages', async () => {
