@@ -26,6 +26,9 @@ import dev.xeroneon.mailx.ui.screens.ConnectScreen
 import dev.xeroneon.mailx.ui.screens.MailScreen
 import dev.xeroneon.mailx.ui.screens.SettingsScreen
 import dev.xeroneon.mailx.ui.theme.LocalMx
+import dev.xeroneon.mailx.ui.theme.MxDisplay
+import dev.xeroneon.mailx.ui.theme.MxMono
+import dev.xeroneon.mailx.ui.theme.MxPaper
 import dev.xeroneon.mailx.ui.theme.MailXTheme
 
 @Composable
@@ -90,8 +93,25 @@ private fun SplashScreen() {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        LogoMark(size = 56.dp)
-        Spacer(Modifier.height(14.dp))
-        Text("Loading MailX…", color = colors.textMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
+        LogoMark(size = 72.dp)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "MAILX",
+            color = colors.text,
+            fontFamily = MxDisplay,
+            fontSize = 38.sp,
+            lineHeight = 40.sp,
+            letterSpacing = 0.8.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "CHECKING SESSION…",
+            color = colors.textSubtle,
+            fontFamily = MxMono,
+            fontSize = 9.sp,
+            letterSpacing = 1.2.sp,
+            textAlign = TextAlign.Center,
+        )
     }
 }

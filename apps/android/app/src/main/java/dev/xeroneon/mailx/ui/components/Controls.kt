@@ -2,10 +2,12 @@ package dev.xeroneon.mailx.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +43,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.mailx.ui.theme.LocalMx
+import dev.xeroneon.mailx.ui.theme.MxCutSmall
+import dev.xeroneon.mailx.ui.theme.MxInk
+import dev.xeroneon.mailx.ui.theme.MxLime
+import dev.xeroneon.mailx.ui.theme.MxMono
+import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 /**
  * The MailX mark drawn from the same 108-unit geometry as
@@ -153,15 +160,18 @@ fun MxAvatar(label: String, size: Dp = 40.dp, highlighted: Boolean = false) {
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(if (highlighted) colors.accentSoft else colors.surfaceRaised),
+            .clip(MxCutSmall)
+            .background(if (highlighted) MxInk else MxPaperHi)
+            .border(1.dp, MxInk, MxCutSmall),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            label,
-            color = if (highlighted) colors.accentStrong else colors.textMuted,
-            fontSize = (size.value * 0.36f).sp,
-            fontWeight = FontWeight.SemiBold,
+            label.uppercase(),
+            color = if (highlighted) MxLime else colors.text,
+            fontFamily = MxMono,
+            fontSize = (size.value * 0.32f).sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
         )
     }
 }
@@ -185,7 +195,18 @@ fun MxTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
+        label = {
+            Text(
+                label.uppercase(),
+                fontFamily = MxMono,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.1.sp,
+                modifier = Modifier
+                    .background(colors.inputBg)
+                    .padding(horizontal = 4.dp),
+            )
+        },
         singleLine = true,
         enabled = enabled,
         isError = isError,
@@ -208,7 +229,7 @@ fun MxTextField(
             onDone = { onImeAction?.invoke() },
             onNext = { onImeAction?.invoke() },
         ),
-        shape = RoundedCornerShape(12.dp),
+        shape = MxCutSmall,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = colors.text,
             unfocusedTextColor = colors.text,
@@ -216,12 +237,12 @@ fun MxTextField(
             focusedContainerColor = colors.inputBg,
             unfocusedContainerColor = colors.inputBg,
             disabledContainerColor = colors.inputBg,
-            cursorColor = colors.accentStrong,
-            focusedBorderColor = colors.accentStrong,
+            cursorColor = MxInk,
+            focusedBorderColor = MxInk,
             unfocusedBorderColor = colors.borderStrong,
             disabledBorderColor = colors.border,
             errorBorderColor = colors.danger,
-            focusedLabelColor = colors.accentStrong,
+            focusedLabelColor = MxInk,
             unfocusedLabelColor = colors.textSubtle,
             disabledLabelColor = colors.textSubtle,
             errorLabelColor = colors.danger,
@@ -244,13 +265,13 @@ fun PillButton(
         enabled = enabled && !loading,
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
-        shape = RoundedCornerShape(14.dp),
+            .height(52.dp),
+        shape = MxCutSmall,
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.accent,
-            contentColor = colors.onAccent,
-            disabledContainerColor = colors.accent.copy(alpha = 0.45f),
-            disabledContentColor = colors.onAccent.copy(alpha = 0.8f),
+            containerColor = MxInk,
+            contentColor = MxLime,
+            disabledContainerColor = MxInk.copy(alpha = 0.5f),
+            disabledContentColor = MxLime.copy(alpha = 0.65f),
         ),
     ) {
         if (loading) {
@@ -261,6 +282,12 @@ fun PillButton(
             )
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(
+            label.uppercase(),
+            fontFamily = MxMono,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.5.sp,
+            letterSpacing = 1.4.sp,
+        )
     }
 }

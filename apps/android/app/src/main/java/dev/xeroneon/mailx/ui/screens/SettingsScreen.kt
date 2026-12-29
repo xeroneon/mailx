@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +47,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.mailx.ui.MailXController
 import dev.xeroneon.mailx.ui.theme.LocalMx
+import dev.xeroneon.mailx.ui.theme.MxCut
+import dev.xeroneon.mailx.ui.theme.MxCutSmall
+import dev.xeroneon.mailx.ui.theme.MxDisplay
+import dev.xeroneon.mailx.ui.theme.MxInk
+import dev.xeroneon.mailx.ui.theme.MxLime
+import dev.xeroneon.mailx.ui.theme.MxMono
+import dev.xeroneon.mailx.ui.theme.MxPaper
+import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 /**
  * Native Android settings screen: account info, UnifiedPush notification state
@@ -104,48 +114,66 @@ fun SettingsScreen(controller: MailXController) {
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { controller.closeSettings() }) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to mail",
-                    tint = colors.text,
+                    tint = MxInk,
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("Settings", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    controller.account?.email ?: "MailX",
+                    "SETTINGS",
+                    color = colors.text,
+                    fontFamily = MxDisplay,
+                    fontSize = 28.sp,
+                    lineHeight = 30.sp,
+                    letterSpacing = 0.4.sp,
+                )
+                Text(
+                    (controller.account?.email ?: "MailX").uppercase(),
                     color = colors.textSubtle,
-                    fontSize = 11.5.sp,
+                    fontFamily = MxMono,
+                    fontSize = 8.5.sp,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
                 )
             }
             if (controller.pushLoading) {
-                Text("Working…", color = colors.accentStrong, fontSize = 11.5.sp)
+                Text(
+                    "WORKING…",
+                    color = colors.textMuted,
+                    fontFamily = MxMono,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
+        Box(Modifier.fillMaxWidth().height(1.5.dp).background(MxInk))
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             controller.error?.let { err ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.danger.copy(alpha = 0.12f))
-                        .border(1.dp, colors.danger.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .clip(MxCutSmall)
+                        .background(colors.dangerSoft)
+                        .border(1.dp, colors.danger, MxCutSmall)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -221,24 +249,6 @@ fun SettingsScreen(controller: MailXController) {
 
             SettingsCard(title = "Appearance & signature") {
                 Text(
-                    "THEME",
-                    color = colors.textSubtle,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.1.sp,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (value, label) ->
-                        SettingsPill(
-                            label = label,
-                            primary = themeChoice == value,
-                            enabled = !controller.settingsLoading,
-                            onClick = { themeChoice = value },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
                     "EMAIL SIGNATURE",
                     color = colors.textSubtle,
                     fontSize = 10.sp,
@@ -257,9 +267,9 @@ fun SettingsScreen(controller: MailXController) {
                     enabled = !controller.settingsLoading,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfaceRaised)
-                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                        .clip(MxCutSmall)
+                        .background(MxPaperHi)
+                        .border(1.dp, MxInk, MxCutSmall)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     textStyle = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 19.sp),
                     cursorBrush = SolidColor(colors.accentStrong),
@@ -715,25 +725,39 @@ fun SettingsScreen(controller: MailXController) {
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    val colors = LocalMx.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .clip(MxCut)
+            .background(MxPaperHi)
+            .border(1.5.dp, MxInk, MxCut),
     ) {
-        Text(
-            title.uppercase(),
-            color = colors.textSubtle,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.1.sp,
-        )
-        Spacer(Modifier.height(2.dp))
-        content()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MxInk)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title.uppercase(),
+                color = MxLime,
+                fontFamily = MxMono,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.3.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(7.dp).background(MxLime))
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            content()
+        }
     }
 }
 
@@ -741,7 +765,13 @@ private fun SettingsCard(title: String, content: @Composable () -> Unit) {
 private fun StatusRow(label: String, value: String) {
     val colors = LocalMx.current
     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(label, color = colors.textSubtle, fontSize = 11.sp)
+        Text(
+            label.uppercase(),
+            color = colors.textSubtle,
+            fontFamily = MxMono,
+            fontSize = 8.5.sp,
+            letterSpacing = 0.6.sp,
+        )
         Text(value, color = colors.text, fontSize = 12.5.sp, lineHeight = 17.sp)
     }
 }
@@ -754,28 +784,25 @@ private fun SettingsPill(
     onClick: () -> Unit,
 ) {
     val colors = LocalMx.current
-    val shape = RoundedCornerShape(50)
+    val shape = MxCutSmall
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (primary) colors.accentSoft else colors.surfaceRaised)
-            .border(
-                1.dp,
-                if (primary) colors.accent.copy(alpha = 0.35f) else colors.border,
-                shape,
-            )
+            .background(if (primary) MxLime else MxPaperHi)
+            .border(1.dp, if (enabled) MxInk else colors.border, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
     ) {
         Text(
-            label,
+            label.uppercase(),
             color = when {
-                !enabled -> colors.textSubtle.copy(alpha = 0.5f)
-                primary -> colors.accentStrong
-                else -> colors.textMuted
+                !enabled -> colors.textSubtle.copy(alpha = 0.55f)
+                else -> MxInk
             },
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = MxMono,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
         )
     }
 }
@@ -790,7 +817,13 @@ private fun SettingsInputField(
 ) {
     val colors = LocalMx.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = colors.textSubtle, fontSize = 10.5.sp)
+        Text(
+            label.uppercase(),
+            color = colors.textSubtle,
+            fontFamily = MxMono,
+            fontSize = 8.5.sp,
+            letterSpacing = 0.6.sp,
+        )
         BasicTextField(
             value = value,
             onValueChange = { if (it.length <= 20_000) onChange(it) },
@@ -798,12 +831,12 @@ private fun SettingsInputField(
             singleLine = singleLine,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.surfaceRaised)
-                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                .clip(MxCutSmall)
+                .background(MxPaperHi)
+                .border(1.dp, MxInk, MxCutSmall)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             textStyle = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 18.sp),
-            cursorBrush = SolidColor(colors.accentStrong),
+            cursorBrush = SolidColor(MxInk),
         )
     }
 }
@@ -818,13 +851,19 @@ private fun QuietField(
 ) {
     val colors = LocalMx.current
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = colors.textSubtle, fontSize = 10.5.sp)
+        Text(
+            label.uppercase(),
+            color = colors.textSubtle,
+            fontFamily = MxMono,
+            fontSize = 8.5.sp,
+            letterSpacing = 0.6.sp,
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.surfaceRaised)
-                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                .clip(MxCutSmall)
+                .background(MxPaperHi)
+                .border(1.dp, MxInk, MxCutSmall)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
         ) {
             BasicTextField(
@@ -832,8 +871,8 @@ private fun QuietField(
                 onValueChange = { if (it.length <= 5) onChange(it) },
                 enabled = enabled,
                 singleLine = true,
-                textStyle = TextStyle(color = colors.text, fontSize = 13.sp),
-                cursorBrush = SolidColor(colors.accentStrong),
+                textStyle = TextStyle(color = colors.text, fontSize = 13.sp, fontFamily = MxMono),
+                cursorBrush = SolidColor(MxInk),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -1,14 +1,49 @@
 package dev.xeroneon.mailx.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.xeroneon.mailx.R
+
+/** Paper Signal palette — Graphic Realism for MailX. */
+val MxInk = Color(0xFF0A0B09)
+val MxPaper = Color(0xFFF2F0E8)
+val MxPaperHi = Color(0xFFFBFAF4)
+val MxPaperDim = Color(0xFFE6E3D7)
+val MxLime = Color(0xFFC8FF14)
+val MxLimeDeep = Color(0xFF9AC400)
+
+/** Die-cut chamfer used on slabs, tickets and form cards. */
+val MxCut = CutCornerShape(topStart = 0.dp, topEnd = 14.dp, bottomEnd = 0.dp, bottomStart = 14.dp)
+val MxCutSmall = CutCornerShape(topStart = 0.dp, topEnd = 9.dp, bottomEnd = 0.dp, bottomStart = 9.dp)
+
+val MxSans = FontFamily(
+    Font(R.font.archivo, FontWeight.Normal),
+    Font(R.font.archivo, FontWeight.Medium),
+    Font(R.font.archivo, FontWeight.SemiBold),
+    Font(R.font.archivo, FontWeight.Bold),
+)
+
+val MxMono = FontFamily(
+    Font(R.font.plex_mono_regular, FontWeight.Normal),
+    Font(R.font.plex_mono_medium, FontWeight.Medium),
+    Font(R.font.plex_mono_semibold, FontWeight.SemiBold),
+    Font(R.font.plex_mono_semibold, FontWeight.Bold),
+)
+
+val MxDisplay = FontFamily(Font(R.font.anton))
 
 @Immutable
 data class MxColors(
@@ -32,80 +67,63 @@ data class MxColors(
     val inputBg: Color,
 )
 
-val MxDark = MxColors(
-    dark = true,
-    bg = Color(0xFF09090D),
-    surface = Color(0xFF101017),
-    surfaceRaised = Color(0xFF15151E),
-    surfaceHover = Color(0xFF1B1B26),
-    border = Color(0x14FFFFFF),
-    borderStrong = Color(0x24FFFFFF),
-    text = Color(0xFFF4F4F6),
-    textMuted = Color(0xFFA5A5B4),
-    textSubtle = Color(0xFF8B8B9A),
-    accent = Color(0xFF8B5CF6),
-    accentStrong = Color(0xFFA78BFA),
-    accentSoft = Color(0x298B5CF6),
-    onAccent = Color(0xFFFFFFFF),
-    danger = Color(0xFFF87171),
-    dangerSoft = Color(0x1FF87171),
-    success = Color(0xFF34D399),
-    inputBg = Color(0xB80A0A0F),
-)
-
-val MxLight = MxColors(
+/**
+ * MailX is fixed to Paper Signal (warm paper, carbon ink, acid-lime seal) on
+ * Android, matching the web app. Kept in both slots so legacy call sites that
+ * read MxDark/MxLight still resolve to the same palette.
+ */
+val PaperSignal = MxColors(
     dark = false,
-    bg = Color(0xFFF7F7FA),
-    surface = Color(0xFFFFFFFF),
-    surfaceRaised = Color(0xFFFFFFFF),
-    surfaceHover = Color(0xFFF1F1F5),
-    border = Color(0x160F0F1E),
-    borderStrong = Color(0x290F0F1E),
-    text = Color(0xFF111115),
-    textMuted = Color(0xFF55555F),
-    textSubtle = Color(0xFF6B6B76),
-    accent = Color(0xFF7C3AED),
-    accentStrong = Color(0xFF7C3AED),
-    accentSoft = Color(0x177C3AED),
-    onAccent = Color(0xFFFFFFFF),
-    danger = Color(0xFFDC2626),
-    dangerSoft = Color(0x12DC2626),
-    success = Color(0xFF059669),
-    inputBg = Color(0xFFFFFFFF),
+    bg = MxPaper,
+    surface = MxPaperHi,
+    surfaceRaised = MxPaperDim,
+    surfaceHover = Color(0xFFDDD9CB),
+    border = Color(0x2E0A0B09),
+    borderStrong = Color(0x660A0B09),
+    text = MxInk,
+    textMuted = Color(0xFF43463E),
+    textSubtle = Color(0xFF6E7168),
+    accent = MxInk,
+    accentStrong = MxInk,
+    accentSoft = MxLime,
+    onAccent = MxLime,
+    danger = Color(0xFFC92F1C),
+    dangerSoft = Color(0xFFF6DCD4),
+    success = Color(0xFF3D6B2E),
+    inputBg = MxPaperHi,
 )
 
-val LocalMx = staticCompositionLocalOf { MxDark }
+val MxDark = PaperSignal
+val MxLight = PaperSignal
+
+val LocalMx = staticCompositionLocalOf { PaperSignal }
+
+private val MxTypography = Typography(
+    bodyLarge = TextStyle(fontFamily = MxSans, fontSize = 15.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontFamily = MxSans, fontSize = 13.sp, lineHeight = 19.sp),
+    bodySmall = TextStyle(fontFamily = MxSans, fontSize = 12.sp, lineHeight = 17.sp),
+    titleLarge = TextStyle(fontFamily = MxSans, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+    labelLarge = TextStyle(fontFamily = MxMono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+)
 
 @Composable
 fun MailXTheme(theme: String = "system", content: @Composable () -> Unit) {
-    val dark = when (theme) {
-        "dark" -> true
-        "light" -> false
-        else -> isSystemInDarkTheme()
-    }
-    val colors = if (dark) MxDark else MxLight
-    val scheme = if (colors.dark) {
-        darkColorScheme(
-            primary = colors.accent,
-            onPrimary = colors.onAccent,
-            background = colors.bg,
-            onBackground = colors.text,
-            surface = colors.surface,
-            onSurface = colors.text,
-            error = colors.danger,
-        )
-    } else {
-        lightColorScheme(
-            primary = colors.accent,
-            onPrimary = colors.onAccent,
-            background = colors.bg,
-            onBackground = colors.text,
-            surface = colors.surface,
-            onSurface = colors.text,
-            error = colors.danger,
-        )
-    }
-    CompositionLocalProvider(LocalMx provides colors) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    val colors = PaperSignal
+    val scheme = lightColorScheme(
+        primary = colors.accent,
+        onPrimary = colors.onAccent,
+        background = colors.bg,
+        onBackground = colors.text,
+        surface = colors.surface,
+        onSurface = colors.text,
+        error = colors.danger,
+    )
+    CompositionLocalProvider(
+        LocalMx provides colors,
+        androidx.compose.material3.LocalTextStyle provides TextStyle(
+            fontFamily = MxSans,
+        ),
+    ) {
+        MaterialTheme(colorScheme = scheme, typography = MxTypography, content = content)
     }
 }

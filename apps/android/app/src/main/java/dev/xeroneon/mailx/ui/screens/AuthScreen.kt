@@ -40,6 +40,14 @@ import dev.xeroneon.mailx.ui.components.LogoMark
 import dev.xeroneon.mailx.ui.components.MxTextField
 import dev.xeroneon.mailx.ui.components.PillButton
 import dev.xeroneon.mailx.ui.theme.LocalMx
+import dev.xeroneon.mailx.ui.theme.MxCut
+import dev.xeroneon.mailx.ui.theme.MxCutSmall
+import dev.xeroneon.mailx.ui.theme.MxDisplay
+import dev.xeroneon.mailx.ui.theme.MxInk
+import dev.xeroneon.mailx.ui.theme.MxLime
+import dev.xeroneon.mailx.ui.theme.MxMono
+import dev.xeroneon.mailx.ui.theme.MxPaper
+import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 @Composable
 fun AuthScreen(controller: MailXController) {
@@ -67,11 +75,10 @@ fun AuthScreen(controller: MailXController) {
         controller.signInAsync(normalizedOrigin, email.trim(), password, mfaCode.takeIf { it.isNotBlank() })
     }
 
-    val cardShape = RoundedCornerShape(24.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(colors.surface, colors.bg))),
+            .background(MxPaper),
     ) {
         Column(
             modifier = Modifier
@@ -79,45 +86,76 @@ fun AuthScreen(controller: MailXController) {
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                .padding(horizontal = 22.dp, vertical = 22.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(colors.accentSoft)
-                    .border(1.dp, colors.accent.copy(alpha = 0.28f), RoundedCornerShape(30.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                LogoMark(size = 68.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LogoMark(size = 64.dp)
+                Spacer(Modifier.width(13.dp))
+                Column {
+                    Text(
+                        "MAILX",
+                        color = MxInk,
+                        fontFamily = MxDisplay,
+                        fontSize = 46.sp,
+                        lineHeight = 46.sp,
+                        letterSpacing = 0.8.sp,
+                    )
+                    Text(
+                        "PRIVATE MAIL / PAPER SIGNAL",
+                        color = colors.textMuted,
+                        fontFamily = MxMono,
+                        fontSize = 8.5.sp,
+                        letterSpacing = 1.0.sp,
+                    )
+                }
             }
-            Spacer(Modifier.height(18.dp))
-            Text(
-                "MailX",
-                color = colors.text,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.7).sp,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Private mail for your own server",
-                color = colors.textMuted,
-                fontSize = 13.5.sp,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MxCutSmall)
+                    .background(MxInk)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).background(MxLime))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "SECURE MAILBOX / SELF-HOSTED",
+                    color = MxLime,
+                    fontFamily = MxMono,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.7.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "NO. 01",
+                    color = MxPaperHi.copy(alpha = 0.6f),
+                    fontFamily = MxMono,
+                    fontSize = 8.5.sp,
+                    letterSpacing = 0.6.sp,
+                )
+            }
+            Spacer(Modifier.height(22.dp))
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(colors.surface)
-                    .border(1.dp, colors.border, cardShape)
+                    .clip(MxCut)
+                    .background(MxPaperHi)
+                    .border(1.5.dp, MxInk, MxCut)
                     .padding(16.dp),
             ) {
+                Text(
+                    "SIGN IN / ACCESS",
+                    color = colors.textSubtle,
+                    fontFamily = MxMono,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.3.sp,
+                )
+                Spacer(Modifier.height(14.dp))
                 MxTextField(
                     value = origin,
                     onValueChange = { origin = it },
@@ -126,7 +164,7 @@ fun AuthScreen(controller: MailXController) {
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Next,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 MxTextField(
                     value = email,
                     onValueChange = { email = it },
@@ -135,7 +173,7 @@ fun AuthScreen(controller: MailXController) {
                     keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Next,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 MxTextField(
                     value = password,
                     onValueChange = { password = it },
@@ -149,7 +187,7 @@ fun AuthScreen(controller: MailXController) {
                     onImeAction = { if (!controller.mfaRequired) submit() },
                 )
                 if (controller.mfaRequired) {
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     MxTextField(
                         value = mfaCode,
                         onValueChange = { mfaCode = it },
@@ -171,13 +209,14 @@ fun AuthScreen(controller: MailXController) {
                         lineHeight = 18.sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MxCutSmall)
                             .background(colors.dangerSoft)
+                            .border(1.dp, colors.danger, MxCutSmall)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp))
                 PillButton(
                     label = if (controller.busy) "Signing in…" else "Sign in",
                     onClick = { submit() },
@@ -190,23 +229,26 @@ fun AuthScreen(controller: MailXController) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(colors.success),
+                        .size(7.dp)
+                        .background(MxLime)
+                        .border(1.dp, MxInk),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(7.dp))
                 Text(
-                    "Mailbox password stays on your server",
-                    color = colors.textSubtle,
-                    fontSize = 11.5.sp,
+                    "MAILBOX PASSWORD STAYS ON YOUR SERVER",
+                    color = colors.textMuted,
+                    fontFamily = MxMono,
+                    fontSize = 8.5.sp,
+                    letterSpacing = 0.4.sp,
                 )
             }
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(5.dp))
             Text(
-                "This device only holds a revocable token.",
+                "THIS DEVICE ONLY HOLDS A REVOCABLE TOKEN.",
                 color = colors.textSubtle,
-                fontSize = 11.5.sp,
-                textAlign = TextAlign.Center,
+                fontFamily = MxMono,
+                fontSize = 8.5.sp,
+                letterSpacing = 0.4.sp,
             )
         }
     }

@@ -30,7 +30,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -64,7 +66,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -83,6 +88,16 @@ import dev.xeroneon.mailx.ui.MailXController
 import dev.xeroneon.mailx.ui.components.LogoMark
 import dev.xeroneon.mailx.ui.components.MxAvatar
 import dev.xeroneon.mailx.ui.theme.LocalMx
+import dev.xeroneon.mailx.ui.theme.MxCut
+import dev.xeroneon.mailx.ui.theme.MxCutSmall
+import dev.xeroneon.mailx.ui.theme.MxDisplay
+import dev.xeroneon.mailx.ui.theme.MxInk
+import dev.xeroneon.mailx.ui.theme.MxLime
+import dev.xeroneon.mailx.ui.theme.MxMono
+import dev.xeroneon.mailx.ui.theme.MxPaper
+import dev.xeroneon.mailx.ui.theme.MxPaperDim
+import dev.xeroneon.mailx.ui.theme.MxPaperHi
+import dev.xeroneon.mailx.ui.theme.MxSans
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -106,9 +121,9 @@ fun MailScreen(controller: MailXController) {
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(
-                modifier = Modifier.width(300.dp),
-                drawerContainerColor = colors.surface,
-                drawerShape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
+                modifier = Modifier.width(308.dp),
+                drawerContainerColor = MxInk,
+                drawerShape = RectangleShape,
             ) {
                 MailDrawer(controller, onClose = { scope.launch { drawerState.close() } })
             }
@@ -131,9 +146,8 @@ fun MailScreen(controller: MailXController) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(1.dp)
-                        .background(colors.border),
+                        .height(1.5.dp)
+                        .background(MxInk),
                 )
                 MailSearchBar(controller)
                 if (controller.selectedIds.isNotEmpty()) {
@@ -152,9 +166,10 @@ fun MailScreen(controller: MailXController) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .clip(MxCutSmall)
                         .background(colors.dangerSoft)
+                        .border(1.dp, colors.danger, MxCutSmall)
                         .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -177,10 +192,11 @@ fun MailScreen(controller: MailXController) {
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surface)
+                        .clip(MxCutSmall)
+                        .background(MxPaperHi)
+                        .border(1.dp, colors.border, MxCutSmall)
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                 )
             }
@@ -191,10 +207,11 @@ fun MailScreen(controller: MailXController) {
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.accentSoft)
+                        .clip(MxCutSmall)
+                        .background(MxLime)
+                        .border(1.dp, MxInk, MxCutSmall)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 )
             }
@@ -239,16 +256,19 @@ private fun SelectionBar(controller: MailXController) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(MxInk)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "${controller.selectedIds.size} selected",
-            color = colors.text,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            "${controller.selectedIds.size.toString().padStart(2, '0')} SELECTED",
+            color = MxLime,
+            fontFamily = MxMono,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
         )
         ReaderChip(label = "Archive", onClick = { controller.bulkActionAsync("archive") })
         ReaderChip(label = "Trash", onClick = { controller.bulkActionAsync("trash") })
@@ -267,7 +287,8 @@ private fun MovePickerDialog(controller: MailXController) {
     }
     AlertDialog(
         onDismissRequest = { controller.closeMovePicker() },
-        containerColor = colors.surface,
+        containerColor = MxPaperHi,
+        shape = MxCut,
         title = { Text("Move to folder", color = colors.text, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -311,76 +332,105 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
     } else {
         "${controller.messagesTotal} messages"
     }
+    val title = if (selecting) {
+        "SELECTED"
+    } else if (searching) {
+        "SEARCH"
+    } else {
+        controller.currentFolder?.name?.let { if (it == "INBOX") "INBOX" else it.uppercase() } ?: "MAIL"
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            onClick = onMenu,
+        Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(CircleShape)
-                .background(colors.surface),
+                .clip(MxCutSmall)
+                .background(MxPaperHi)
+                .border(1.dp, MxInk, MxCutSmall)
+                .clickable(onClick = onMenu),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Menu, contentDescription = "Folders", tint = colors.text)
+            Icon(Icons.Filled.Menu, contentDescription = "Folders", tint = MxInk)
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                if (selecting) {
-                    "Selected"
-                } else if (searching) {
-                    "Search"
-                } else {
-                    controller.currentFolder?.name?.let { if (it == "INBOX") "Inbox" else it } ?: "Mail"
-                },
+                title,
                 color = colors.text,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp,
+                fontFamily = MxDisplay,
+                fontSize = 29.sp,
+                lineHeight = 30.sp,
+                letterSpacing = 0.4.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                subtitle,
+                subtitle.uppercase(),
                 color = colors.textSubtle,
-                fontSize = 11.5.sp,
+                fontFamily = MxMono,
+                fontSize = 9.sp,
+                lineHeight = 13.sp,
+                letterSpacing = 0.6.sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(colors.accent)
+                .clip(MxCutSmall)
+                .background(MxInk)
                 .clickable { controller.openCompose() }
-                .padding(horizontal = 15.dp, vertical = 9.dp),
+                .padding(horizontal = 9.dp, vertical = 8.dp),
         ) {
-            Text(
-                "Compose",
-                color = colors.onAccent,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.5.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .background(MxLime),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "+",
+                        color = MxInk,
+                        fontFamily = MxMono,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "COMPOSE",
+                    color = MxLime,
+                    fontFamily = MxMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 0.6.sp,
+                )
+            }
         }
         Spacer(Modifier.width(6.dp))
-        IconButton(
-            onClick = { controller.refreshAsync() },
-            enabled = !controller.refreshing,
+        Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(CircleShape)
-                .background(colors.surface),
+                .clip(MxCutSmall)
+                .background(MxPaperHi)
+                .border(1.dp, MxInk, MxCutSmall)
+                .clickable(enabled = !controller.refreshing) { controller.refreshAsync() },
+            contentAlignment = Alignment.Center,
         ) {
             if (controller.refreshing) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
-                    color = colors.accentStrong,
+                    color = MxInk,
                 )
             } else {
-                Icon(Icons.Filled.Refresh, contentDescription = "Sync", tint = colors.accentStrong)
+                Icon(Icons.Filled.Refresh, contentDescription = "Sync", tint = MxInk)
             }
         }
     }
@@ -393,18 +443,18 @@ private fun MailSearchBar(controller: MailXController) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(MxCutSmall)
+            .background(MxPaperHi)
+            .border(1.dp, colors.border, MxCutSmall)
             .padding(start = 11.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             Icons.Filled.Search,
             contentDescription = null,
-            tint = colors.textSubtle,
-            modifier = Modifier.size(18.dp),
+            tint = MxInk,
+            modifier = Modifier.size(17.dp),
         )
         Spacer(Modifier.width(8.dp))
         BasicTextField(
@@ -414,17 +464,23 @@ private fun MailSearchBar(controller: MailXController) {
                 .weight(1f)
                 .padding(vertical = 11.dp),
             singleLine = true,
-            textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
-            cursorBrush = SolidColor(colors.accentStrong),
+            textStyle = TextStyle(
+                color = colors.text,
+                fontSize = 12.5.sp,
+                fontFamily = MxMono,
+            ),
+            cursorBrush = SolidColor(MxInk),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { controller.searchAsync(query) }),
             decorationBox = { inner ->
                 Box {
                     if (query.isEmpty()) {
                         Text(
-                            "Search mail…",
-                            color = colors.textSubtle.copy(alpha = 0.7f),
-                            fontSize = 13.5.sp,
+                            "SEARCH MAIL…",
+                            color = colors.textSubtle.copy(alpha = 0.75f),
+                            fontSize = 11.sp,
+                            fontFamily = MxMono,
+                            letterSpacing = 0.8.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -454,57 +510,72 @@ private fun MailSearchBar(controller: MailXController) {
 
 @Composable
 private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
-    val colors = LocalMx.current
     val account = controller.account
     val accountLabel = account?.displayName?.takeIf { it.isNotBlank() } ?: account?.email.orEmpty()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 18.dp, bottom = 14.dp),
+            .background(MxInk)
+            .padding(top = 20.dp, bottom = 14.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LogoMark(size = 34.dp)
-            Spacer(Modifier.width(10.dp))
+            LogoMark(size = 44.dp)
+            Spacer(Modifier.width(11.dp))
             Column {
-                Text("MailX", color = colors.text, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = (-0.2).sp)
-                Text("Private mail", color = colors.textSubtle, fontSize = 11.5.sp)
+                Text(
+                    "MAILX",
+                    color = MxLime,
+                    fontFamily = MxDisplay,
+                    fontSize = 28.sp,
+                    lineHeight = 30.sp,
+                    letterSpacing = 0.6.sp,
+                )
+                Text(
+                    "PRIVATE MAIL / PAPER SIGNAL",
+                    color = MxPaper.copy(alpha = 0.55f),
+                    fontFamily = MxMono,
+                    fontSize = 8.sp,
+                    letterSpacing = 0.9.sp,
+                )
             }
         }
 
         if (account != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+                    .clip(MxCut)
+                    .background(MxLime)
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MxAvatar(
                     MailRules.initials(accountLabel, fallback = "?"),
-                    size = 36.dp,
+                    size = 38.dp,
                     highlighted = true,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        account.displayName.ifBlank { account.email },
-                        color = colors.text,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        account.displayName.ifBlank { account.email }.uppercase(),
+                        color = MxInk,
+                        fontFamily = MxMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         account.email,
-                        color = colors.textSubtle,
-                        fontSize = 11.5.sp,
+                        color = MxInk.copy(alpha = 0.7f),
+                        fontFamily = MxMono,
+                        fontSize = 10.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -512,7 +583,7 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -521,13 +592,19 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
         ) {
             Text(
                 "MAILBOXES",
-                color = colors.textSubtle,
-                fontSize = 10.5.sp,
+                color = MxLime,
+                fontFamily = MxMono,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.1.sp,
+                letterSpacing = 1.3.sp,
                 modifier = Modifier.weight(1f),
             )
-            Text("${controller.folders.size}", color = colors.textSubtle, fontSize = 11.sp)
+            Text(
+                controller.folders.size.toString().padStart(2, '0'),
+                color = MxPaper.copy(alpha = 0.5f),
+                fontFamily = MxMono,
+                fontSize = 9.5.sp,
+            )
         }
         Spacer(Modifier.height(8.dp))
 
@@ -535,7 +612,7 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 8.dp),
         ) {
             controller.folders.forEach { folder ->
                 DrawerFolderRow(
@@ -549,19 +626,20 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
             }
             if (controller.folders.isEmpty()) {
                 Text(
-                    "Syncing folders from Zoho…",
-                    color = colors.textSubtle,
-                    fontSize = 12.5.sp,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    "SYNCING FOLDERS FROM ZOHO…",
+                    color = MxPaper.copy(alpha = 0.55f),
+                    fontFamily = MxMono,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                 )
             }
         }
 
-        HorizontalDivider(color = colors.border)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF2C2F27)))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
@@ -569,21 +647,32 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
                 enabled = !controller.refreshing,
             ) {
                 Text(
-                    if (controller.refreshing) "Syncing…" else "Sync now",
-                    color = colors.accentStrong,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    if (controller.refreshing) "SYNCING…" else "SYNC NOW",
+                    color = MxLime,
+                    fontFamily = MxMono,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
                 )
             }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { controller.openSettings() }) {
-                Text("Settings", color = colors.textMuted, fontSize = 12.5.sp)
+                Text(
+                    "SETTINGS",
+                    color = MxPaper,
+                    fontFamily = MxMono,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                )
             }
             TextButton(onClick = { controller.signOutAsync() }, enabled = !controller.busy) {
                 Text(
-                    if (controller.busy) "Signing out…" else "Sign out",
-                    color = colors.textMuted,
-                    fontSize = 12.5.sp,
+                    if (controller.busy) "SIGNING OUT…" else "SIGN OUT",
+                    color = MxPaper.copy(alpha = 0.55f),
+                    fontFamily = MxMono,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.5.sp,
                 )
             }
         }
@@ -592,22 +681,23 @@ private fun MailDrawer(controller: MailXController, onClose: () -> Unit) {
 
 @Composable
 private fun DrawerFolderRow(folder: FolderDto, active: Boolean, onClick: () -> Unit) {
-    val colors = LocalMx.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 2.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (active) colors.accentSoft else Color.Transparent)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clip(MxCutSmall)
+            .background(if (active) MxLime else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            folder.name,
-            color = if (active) colors.text else colors.textMuted,
-            fontSize = 13.5.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            folder.name.uppercase(),
+            color = if (active) MxInk else MxPaper,
+            fontFamily = MxMono,
+            fontSize = 11.5.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            letterSpacing = 0.6.sp,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -615,21 +705,23 @@ private fun DrawerFolderRow(folder: FolderDto, active: Boolean, onClick: () -> U
         when {
             folder.unreadCount > 0 -> Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (active) colors.accent else colors.surfaceRaised)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .clip(MxCutSmall)
+                    .background(if (active) MxInk else MxLime)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
             ) {
                 Text(
-                    folder.unreadCount.toString(),
-                    color = if (active) colors.onAccent else colors.textMuted,
-                    fontSize = 11.sp,
+                    folder.unreadCount.toString().padStart(2, '0'),
+                    color = if (active) MxLime else MxInk,
+                    fontFamily = MxMono,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
             folder.totalCount > 0 -> Text(
-                folder.totalCount.toString(),
-                color = colors.textSubtle,
-                fontSize = 11.sp,
+                folder.totalCount.toString().padStart(2, '0'),
+                color = if (active) MxInk.copy(alpha = 0.6f) else MxPaper.copy(alpha = 0.45f),
+                fontFamily = MxMono,
+                fontSize = 9.5.sp,
             )
         }
     }
@@ -644,34 +736,42 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                .padding(28.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.border, RoundedCornerShape(22.dp)),
+                    .size(76.dp)
+                    .clip(MxCut)
+                    .background(MxLime)
+                    .border(1.5.dp, MxInk, MxCut),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (searching) "⌕" else "✉", color = colors.accentStrong, fontSize = 26.sp)
+                Text(
+                    if (searching) "⌕" else "✉",
+                    color = MxInk,
+                    fontSize = 30.sp,
+                    fontFamily = MxMono,
+                )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             Text(
                 if (searching) {
-                    if (controller.searching) "Searching…" else "No matches"
+                    if (controller.searching) "SEARCHING…" else "NO MATCHES"
                 } else if (controller.refreshing) {
-                    "Syncing from Zoho…"
+                    "SYNCING FROM ZOHO…"
                 } else {
-                    "You're all caught up"
+                    "ALL CAUGHT UP"
                 },
                 color = colors.text,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
+                fontFamily = MxDisplay,
+                fontSize = 28.sp,
+                lineHeight = 32.sp,
+                letterSpacing = 0.4.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 if (searching) {
                     "Try different words or operators like from:, subject:, is:unread, has:attachment, in:inbox."
@@ -684,82 +784,43 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             if (!searching) {
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(20.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(colors.accent)
+                        .clip(MxCutSmall)
+                        .background(MxInk)
                         .clickable(enabled = !controller.refreshing) { controller.refreshAsync() }
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .padding(horizontal = 20.dp, vertical = 11.dp),
                 ) {
                     Text(
-                        if (controller.refreshing) "Syncing…" else "Sync now",
-                        color = colors.onAccent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        if (controller.refreshing) "SYNCING…" else "SYNC NOW",
+                        color = MxLime,
+                        fontFamily = MxMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
                     )
                 }
             }
         }
         return
     }
-    if (items.isNotEmpty()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-        ) {
-            items(items, key = { it.id }) { message ->
-                MessageRow(
-                    message = message,
-                    folderLabel = if (searching) {
-                        controller.folders.firstOrNull { it.id == message.folderId }?.name
-                    } else {
-                        null
-                    },
-                    selectionMode = controller.selectedIds.isNotEmpty(),
-                    selected = message.id in controller.selectedIds,
-                    onClick = {
-                        if (controller.selectedIds.isNotEmpty()) {
-                            controller.toggleSelection(message.id)
-                        } else {
-                            controller.openMessageAsync(message.id)
-                        }
-                    },
-                    onLongClick = { controller.toggleSelection(message.id) },
-                )
-            }
-            val nextCursor = if (searching) controller.searchNextCursor else controller.messagesNextCursor
-            if (!nextCursor.isNullOrBlank()) {
-                item(key = "load-more") {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(colors.surfaceRaised)
-                                .border(1.dp, colors.border, RoundedCornerShape(50))
-                                .clickable(enabled = !controller.loadingMore) { controller.loadMoreAsync() }
-                                .padding(horizontal = 18.dp, vertical = 9.dp),
-                        ) {
-                            Text(
-                                if (controller.loadingMore) "Loading more…" else "Load more messages",
-                                color = colors.text,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        return
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(CutCornerShape(topEnd = 24.dp))
+            .background(MxInk),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(MxLime),
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
         items(items, key = { it.id }) { message ->
             MessageRow(
                 message = message,
@@ -780,13 +841,40 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
                 onLongClick = { controller.toggleSelection(message.id) },
             )
         }
+        val nextCursor = if (searching) controller.searchNextCursor else controller.messagesNextCursor
+        if (!nextCursor.isNullOrBlank()) {
+            item(key = "load-more") {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(MxCutSmall)
+                            .background(MxPaperHi)
+                            .border(1.dp, MxInk, MxCutSmall)
+                            .clickable(enabled = !controller.loadingMore) { controller.loadMoreAsync() }
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            if (controller.loadingMore) "LOADING…" else "LOAD MORE",
+                            color = MxInk,
+                            fontFamily = MxMono,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                        )
+                    }
+                }
+            }
+        }
+        }
     }
 }
 
 /**
- * Orb-library-style row card: inset 6dp/4dp on the black canvas, 12dp radius,
- * dark nav card under a horizontal violet wash (stronger when unread), primary
- * subject, meta line, snippet and a neutral attachment marker.
+ * Paper Signal receipt row: paper stock, mono sender/date meta, Archivo
+ * subject, ink slab when selected and a lime unread square.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -801,88 +889,89 @@ private fun MessageRow(
     val colors = LocalMx.current
     val name = MailRules.senderLabel(message.from)
     val dateLabel = MailRules.formatShortDate(MailRules.parseIsoMs(message.date))
-    val metaName = if (folderLabel.isNullOrBlank()) name else "$name · $folderLabel"
-    val cardShape = RoundedCornerShape(12.dp)
-    val cardBg = if (colors.dark) Color(0xFF151A24) else colors.surface
+    val metaName = (if (folderLabel.isNullOrBlank()) name else "$name / $folderLabel").uppercase()
     val unread = !message.seen
+    val bg = if (selected) MxLime else MxInk
+    val fg = if (selected) MxInk else MxPaperHi
+    val muted = if (selected) MxInk.copy(alpha = 0.62f) else MxPaperHi.copy(alpha = 0.55f)
+    val rowRule = if (selected) MxInk else Color(0xFF2A2D25)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-            .clip(cardShape)
-            .background(if (selected) colors.surfaceRaised else cardBg)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        colors.accent.copy(alpha = if (unread) 0.16f else 0.06f),
-                        Color.Transparent,
-                    ),
-                ),
-            )
+            .background(bg)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = { onLongClick?.invoke() },
-            )
-            .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            ),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                message.subject.ifBlank { "(no subject)" },
-                color = if (unread) colors.text else colors.textMuted,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(5.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (selectionMode) {
                     Box(
                         modifier = Modifier
-                            .size(17.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) colors.accent else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (selected) colors.accent else colors.border,
-                                RoundedCornerShape(6.dp),
-                            ),
+                            .size(16.dp)
+                            .clip(MxCutSmall)
+                            .background(if (selected) MxInk else Color.Transparent)
+                            .border(1.2.dp, if (selected) MxInk else MxPaperHi, MxCutSmall),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (selected) {
-                            Text("✓", color = colors.onAccent, fontSize = 11.sp, lineHeight = 11.sp)
+                            Text("✓", color = MxLime, fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Spacer(Modifier.width(6.dp))
-                } else if (unread) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(colors.accentStrong),
-                    )
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(7.dp))
                 }
                 Text(
                     metaName,
-                    color = if (unread) colors.text else colors.textMuted,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = if (unread) FontWeight.Medium else FontWeight.Normal,
+                    color = if (selected || unread) fg else MxPaperHi.copy(alpha = 0.68f),
+                    fontFamily = MxMono,
+                    fontSize = 9.5.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
+                    letterSpacing = 0.6.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(dateLabel, color = colors.textSubtle, fontSize = 11.sp, lineHeight = 15.sp)
+                Text(
+                    dateLabel.uppercase(),
+                    color = muted,
+                    fontFamily = MxMono,
+                    fontSize = 9.5.sp,
+                    lineHeight = 14.sp,
+                    letterSpacing = 0.4.sp,
+                )
+                if (unread && !selectionMode) {
+                    Spacer(Modifier.width(7.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(if (selected) MxInk else MxLime),
+                    )
+                }
             }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                message.subject.ifBlank { "(no subject)" },
+                color = if (selected) MxInk else if (unread) MxPaperHi else MxPaperHi.copy(alpha = 0.82f),
+                fontFamily = MxSans,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (message.snippet.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     message.snippet,
-                    color = colors.textSubtle,
+                    color = muted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     maxLines = 2,
@@ -890,19 +979,40 @@ private fun MessageRow(
                 )
             }
             if (message.hasAttachments) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(7.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("📎", fontSize = 12.sp, lineHeight = 15.sp)
-                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(MxCutSmall)
+                            .background(if (selected) MxInk else MxLime)
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            "FILE",
+                            color = if (selected) MxLime else MxInk,
+                            fontFamily = MxMono,
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        "with attachment",
-                        color = colors.textSubtle,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
+                        "ATTACHMENT",
+                        color = muted,
+                        fontFamily = MxMono,
+                        fontSize = 8.5.sp,
+                        letterSpacing = 0.5.sp,
                     )
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(rowRule),
+        )
     }
 }
 
@@ -938,7 +1048,7 @@ private fun ReaderView(
         senderName,
         fallback = senderEmail.take(1).uppercase().ifBlank { "?" },
     )
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = MxCut
 
     Column(
         modifier = Modifier
@@ -948,24 +1058,38 @@ private fun ReaderView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 6.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),
+                .background(MxInk)
+                .padding(start = 4.dp, end = 14.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = colors.text,
+                    tint = MxPaperHi,
                 )
             }
+            Spacer(Modifier.width(2.dp))
             Text(
-                if (isDraft) "Draft" else folderName,
-                color = colors.textMuted,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                (if (isDraft) "DRAFT" else folderName).uppercase(),
+                color = MxLime,
+                fontFamily = MxMono,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.weight(1f))
+            if (thread.size > 1) {
+                Text(
+                    "${thread.size.toString().padStart(2, '0')} IN THREAD",
+                    color = MxPaperHi.copy(alpha = 0.6f),
+                    fontFamily = MxMono,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.6.sp,
+                )
+            }
         }
 
         Column(
@@ -975,14 +1099,23 @@ private fun ReaderView(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "RECEIVED / ${MailRules.formatShortDate(dateMs).uppercase()}",
+                color = colors.textSubtle,
+                fontFamily = MxMono,
+                fontSize = 9.sp,
+                letterSpacing = 1.0.sp,
+            )
+            Spacer(Modifier.height(7.dp))
             Text(
                 detail.subject.ifBlank { "(no subject)" },
                 color = colors.text,
-                fontSize = 25.sp,
+                fontFamily = MxSans,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 32.sp,
-                letterSpacing = (-0.3).sp,
+                lineHeight = 34.sp,
+                letterSpacing = (-0.5).sp,
             )
 
             Spacer(Modifier.height(14.dp))
@@ -1025,7 +1158,8 @@ private fun ReaderView(
             if (snoozeOpen) {
                 AlertDialog(
                     onDismissRequest = { snoozeOpen = false },
-                    containerColor = colors.surface,
+                    containerColor = MxPaperHi,
+                    shape = MxCut,
                     title = { Text("Snooze message", color = colors.text, fontWeight = FontWeight.SemiBold) },
                     text = {
                         Column {
@@ -1104,13 +1238,13 @@ private fun ReaderView(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.border, RoundedCornerShape(18.dp))
+                    .clip(cardShape)
+                    .background(MxPaperHi)
+                    .border(1.5.dp, MxInk, cardShape)
                     .padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MxAvatar(label = avatarText, size = 42.dp, highlighted = true)
+                    MxAvatar(label = avatarText, size = 44.dp, highlighted = true)
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1133,9 +1267,10 @@ private fun ReaderView(
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        MailRules.formatShortDate(dateMs),
+                        MailRules.formatShortDate(dateMs).uppercase(),
                         color = colors.textMuted,
-                        fontSize = 11.5.sp,
+                        fontFamily = MxMono,
+                        fontSize = 9.5.sp,
                     )
                 }
                 Spacer(Modifier.height(11.dp))
@@ -1174,20 +1309,36 @@ private fun ReaderView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 6.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surfaceRaised)
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .padding(bottom = 7.dp)
+                            .clip(MxCutSmall)
+                            .background(MxPaperHi)
+                            .border(1.dp, MxInk, MxCutSmall)
                             .clickable { onDownloadAttachment(att) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("📎", fontSize = 15.sp)
-                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(MxCutSmall)
+                                .background(MxLime)
+                                .border(1.dp, MxInk, MxCutSmall)
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                "FILE",
+                                color = MxInk,
+                                fontFamily = MxMono,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(9.dp))
                         Text(
                             att.filename,
                             color = colors.text,
-                            fontSize = 12.5.sp,
+                            fontFamily = MxMono,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1202,8 +1353,8 @@ private fun ReaderView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(colors.surface)
-                    .border(1.dp, colors.border, cardShape)
+                    .background(MxPaperHi)
+                    .border(1.5.dp, MxInk, cardShape)
                     .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
                 val html = detail.bodyHtml
@@ -1230,12 +1381,62 @@ private fun ReaderView(
                     Text(
                         detail.bodyText ?: "(No content)",
                         color = colors.text,
-                        fontSize = 15.sp,
-                        lineHeight = 23.sp,
+                        fontSize = 15.5.sp,
+                        lineHeight = 24.sp,
                     )
                 }
             }
+            BarcodeFooter(detail.id)
             Spacer(Modifier.height(36.dp))
+        }
+    }
+}
+
+@Composable
+private fun BarcodeFooter(messageId: String) {
+    val widths = remember(messageId) {
+        val list = mutableListOf<Int>()
+        var seed = messageId.hashCode()
+        repeat(58) {
+            seed = seed * 1103515245 + 12345
+            list += 1 + (kotlin.math.abs(seed / 65536) % 4)
+        }
+        list
+    }
+    val total = widths.sumOf { it } + widths.size
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 22.dp)) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(30.dp)) {
+            val unit = size.width / total.coerceAtLeast(1)
+            var x = 0f
+            widths.forEachIndexed { index, w ->
+                val barWidth = w * unit
+                if (index % 2 == 0) {
+                    drawRect(
+                        color = MxInk,
+                        topLeft = Offset(x, 0f),
+                        size = Size(barWidth.coerceAtLeast(unit * 0.8f), size.height),
+                    )
+                }
+                x += barWidth + unit
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "MAILX / PAPER SIGNAL",
+                color = MxInk.copy(alpha = 0.55f),
+                fontFamily = MxMono,
+                fontSize = 8.sp,
+                letterSpacing = 0.8.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                messageId.take(12).uppercase(),
+                color = MxInk.copy(alpha = 0.55f),
+                fontFamily = MxMono,
+                fontSize = 8.sp,
+                letterSpacing = 0.8.sp,
+            )
         }
     }
 }
@@ -1243,24 +1444,22 @@ private fun ReaderView(
 @Composable
 private fun ReaderChip(label: String, primary: Boolean = false, onClick: () -> Unit) {
     val colors = LocalMx.current
-    val shape = RoundedCornerShape(50)
+    val shape = MxCutSmall
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (primary) colors.accentSoft else colors.surfaceRaised)
-            .border(
-                1.dp,
-                if (primary) colors.accent.copy(alpha = 0.35f) else colors.border,
-                shape,
-            )
+            .background(if (primary) MxLime else MxPaperHi)
+            .border(1.dp, if (primary) MxInk else colors.border, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
-            label,
-            color = if (primary) colors.accentStrong else colors.textMuted,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            label.uppercase(),
+            color = MxInk,
+            fontFamily = MxMono,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
         )
     }
 }
@@ -1269,11 +1468,12 @@ private fun ReaderChip(label: String, primary: Boolean = false, onClick: () -> U
 private fun SectionLabel(text: String) {
     val colors = LocalMx.current
     Text(
-        text,
+        text.uppercase(),
         color = colors.textSubtle,
-        fontSize = 10.5.sp,
+        fontFamily = MxMono,
+        fontSize = 9.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 1.1.sp,
+        letterSpacing = 1.3.sp,
     )
 }
 
@@ -1284,58 +1484,68 @@ private fun ConversationCard(
     onOpenMessage: (String) -> Unit,
 ) {
     val colors = LocalMx.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = MxCut
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(colors.surface)
-            .border(1.dp, colors.border, shape),
+            .background(MxPaperHi)
+            .border(1.5.dp, MxInk, shape),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .background(MxInk)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SectionLabel("CONVERSATION")
+            Text(
+                "CONVERSATION",
+                color = MxLime,
+                fontFamily = MxMono,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.3.sp,
+            )
             Spacer(Modifier.weight(1f))
             Text(
-                "${items.size} messages",
-                color = colors.textSubtle,
-                fontSize = 11.sp,
+                "${items.size.toString().padStart(2, '0')} MESSAGES",
+                color = MxPaperHi.copy(alpha = 0.6f),
+                fontFamily = MxMono,
+                fontSize = 9.sp,
+                letterSpacing = 0.5.sp,
             )
         }
-        HorizontalDivider(color = colors.border)
         items.forEach { item ->
             val current = item.id == currentId
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (current) colors.accentSoft else Color.Transparent)
+                    .background(if (current) MxLime else Color.Transparent)
                     .clickable(enabled = !current) { onOpenMessage(item.id) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (current) colors.accentStrong else colors.borderStrong),
+                        .background(if (current) MxInk else colors.borderStrong),
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        MailRules.senderLabel(item.from),
-                        color = if (current) colors.text else colors.textMuted,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
+                        MailRules.senderLabel(item.from).uppercase(),
+                        color = MxInk,
+                        fontFamily = MxMono,
+                        fontSize = 10.sp,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
+                        letterSpacing = 0.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         item.subject.ifBlank { "(no subject)" },
-                        color = colors.textSubtle,
+                        color = MxInk.copy(alpha = if (current) 0.75f else 0.6f),
                         fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1344,10 +1554,14 @@ private fun ConversationCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    MailRules.formatShortDate(MailRules.parseIsoMs(item.date)),
-                    color = colors.textSubtle,
-                    fontSize = 10.5.sp,
+                    MailRules.formatShortDate(MailRules.parseIsoMs(item.date)).uppercase(),
+                    color = MxInk.copy(alpha = 0.6f),
+                    fontFamily = MxMono,
+                    fontSize = 9.sp,
                 )
+            }
+            if (item.id != items.last().id) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
             }
         }
     }

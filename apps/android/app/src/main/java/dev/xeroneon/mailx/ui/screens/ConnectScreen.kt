@@ -42,6 +42,14 @@ import dev.xeroneon.mailx.ui.components.LogoMark
 import dev.xeroneon.mailx.ui.components.MxTextField
 import dev.xeroneon.mailx.ui.components.PillButton
 import dev.xeroneon.mailx.ui.theme.LocalMx
+import dev.xeroneon.mailx.ui.theme.MxCut
+import dev.xeroneon.mailx.ui.theme.MxCutSmall
+import dev.xeroneon.mailx.ui.theme.MxDisplay
+import dev.xeroneon.mailx.ui.theme.MxInk
+import dev.xeroneon.mailx.ui.theme.MxLime
+import dev.xeroneon.mailx.ui.theme.MxMono
+import dev.xeroneon.mailx.ui.theme.MxPaper
+import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 /** One-time Zoho Mail connect: the server verifies IMAP and stores the app password. */
 @Composable
@@ -67,11 +75,11 @@ fun ConnectScreen(controller: MailXController) {
         controller.connectZohoAsync(cleanEmail, password)
     }
 
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = MxCut
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(colors.surface, colors.bg))),
+            .background(MxPaper),
     ) {
         Column(
             modifier = Modifier
@@ -79,34 +87,29 @@ fun ConnectScreen(controller: MailXController) {
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 22.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(colors.accentSoft)
-                    .border(1.dp, colors.accent.copy(alpha = 0.28f), RoundedCornerShape(26.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                LogoMark(size = 58.dp)
-            }
-            Spacer(Modifier.height(16.dp))
+            LogoMark(size = 66.dp)
+            Spacer(Modifier.height(14.dp))
             Text(
-                if (controller.accounts.isNotEmpty()) "Add Zoho account" else "Connect Zoho Mail",
+                (if (controller.accounts.isNotEmpty()) "ADD ZOHO ACCOUNT" else "CONNECT ZOHO MAIL"),
                 color = colors.text,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp,
+                fontFamily = MxDisplay,
+                fontSize = 30.sp,
+                lineHeight = 33.sp,
+                letterSpacing = 0.5.sp,
+                textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
-                "Add your mailbox to this MailX server. Everything stays under your control.",
+                "ADD YOUR MAILBOX TO THIS MAILX SERVER. EVERYTHING STAYS UNDER YOUR CONTROL.",
                 color = colors.textMuted,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
+                fontFamily = MxMono,
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.4.sp,
                 textAlign = TextAlign.Center,
             )
 
@@ -114,16 +117,16 @@ fun ConnectScreen(controller: MailXController) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.border, RoundedCornerShape(18.dp))
+                    .clip(MxCutSmall)
+                    .background(MxPaperHi)
+                    .border(1.dp, MxInk, MxCutSmall)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                ConnectTip("1", "Create a Zoho app password under Account → Security → App Passwords.")
+                ConnectTip("01", "Create a Zoho app password under Account → Security → App Passwords.")
                 Spacer(Modifier.height(9.dp))
-                ConnectTip("2", "Use that app password here — never your normal Zoho login password.")
+                ConnectTip("02", "Use that app password here — never your normal Zoho login password.")
                 Spacer(Modifier.height(9.dp))
-                ConnectTip("3", "MailX verifies IMAP once, then stores it only on your server.")
+                ConnectTip("03", "MailX verifies IMAP once, then stores it only on your server.")
             }
 
             Spacer(Modifier.height(14.dp))
@@ -131,10 +134,19 @@ fun ConnectScreen(controller: MailXController) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(colors.surface)
-                    .border(1.dp, colors.border, cardShape)
+                    .background(MxPaperHi)
+                    .border(1.5.dp, MxInk, cardShape)
                     .padding(16.dp),
             ) {
+                Text(
+                    "ACCOUNT / ZOHO",
+                    color = colors.textSubtle,
+                    fontFamily = MxMono,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                )
+                Spacer(Modifier.height(12.dp))
                 MxTextField(
                     value = email,
                     onValueChange = { email = it },
@@ -143,7 +155,7 @@ fun ConnectScreen(controller: MailXController) {
                     keyboardType = KeyboardType.Email,
                     imeAction = ImeAction.Next,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 MxTextField(
                     value = password,
                     onValueChange = { password = it },
@@ -167,13 +179,14 @@ fun ConnectScreen(controller: MailXController) {
                         lineHeight = 18.sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MxCutSmall)
                             .background(colors.dangerSoft)
+                            .border(1.dp, colors.danger, MxCutSmall)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp))
                 PillButton(
                     label = if (controller.busy) "Connecting to Zoho…" else "Connect Zoho Mail",
                     onClick = { submit() },
@@ -184,9 +197,12 @@ fun ConnectScreen(controller: MailXController) {
 
             Spacer(Modifier.height(14.dp))
             Text(
-                "IMAP BODY.PEEK keeps messages unread until you actually open them.",
+                "IMAP BODY.PEEK KEEPS MESSAGES UNREAD UNTIL YOU ACTUALLY OPEN THEM.",
                 color = colors.textSubtle,
-                fontSize = 11.5.sp,
+                fontFamily = MxMono,
+                fontSize = 8.5.sp,
+                lineHeight = 13.sp,
+                letterSpacing = 0.4.sp,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(2.dp))
@@ -197,10 +213,12 @@ fun ConnectScreen(controller: MailXController) {
                 enabled = !controller.busy,
             ) {
                 Text(
-                    if (controller.accounts.isNotEmpty()) "Cancel" else if (controller.busy) "Signing out…" else "Sign out",
+                    (if (controller.accounts.isNotEmpty()) "Cancel" else if (controller.busy) "Signing out…" else "Sign out").uppercase(),
                     color = colors.textMuted,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontFamily = MxMono,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
                 )
             }
         }
@@ -213,15 +231,17 @@ private fun ConnectTip(number: String, text: String) {
     Row(verticalAlignment = Alignment.Top) {
         Box(
             modifier = Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(colors.accentSoft),
+                .size(22.dp)
+                .clip(MxCutSmall)
+                .background(MxLime)
+                .border(1.dp, MxInk, MxCutSmall),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 number,
-                color = colors.accentStrong,
-                fontSize = 10.5.sp,
+                color = MxInk,
+                fontFamily = MxMono,
+                fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
