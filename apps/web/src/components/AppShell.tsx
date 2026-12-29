@@ -1575,12 +1575,73 @@ function MailWorkspace({
 
   return (
     <div className={`mx-mail${messageId ? ' reading' : ''}`}>
+      <div className="mx-limebg" aria-hidden="true" />
+      <div className="mx-grain" aria-hidden="true" />
       {!online ? (
         <div className="mx-offline-banner" role="status">
           You're offline — showing cached folders, messages and opened attachments. Sending,
           syncing and actions need a connection.
         </div>
       ) : null}
+      <header className="mx-topbar">
+        <div className="mx-topbar-brand">
+          <img src="/favicon.svg" alt="" width={36} height={36} />
+          <div className="mx-wordmark">
+            MAILX<sup>°04</sup>
+          </div>
+        </div>
+        <form
+          className="mx-search mx-topbar-search"
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault()
+            setSearchTerm(searchInput.trim())
+            setMessageId(null)
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="M15.5 15.5 21 21" />
+          </svg>
+          <input
+            ref={searchRef}
+            className="mx-input"
+            type="search"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="SEARCH INBOX — TRY 'FROM:' OR 'IS:UNREAD'"
+            aria-label="Search mail"
+          />
+          {searching || searchInput ? (
+            <button
+              type="button"
+              className="mx-search-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setSearchInput('')
+                setSearchTerm('')
+              }}
+            >
+              ×
+            </button>
+          ) : (
+            <span className="mx-search-kbd" aria-hidden="true">/</span>
+          )}
+        </form>
+        <div className="mx-topbar-right">
+          <span className="mx-sync-chip" title={account.lastSyncError ?? undefined}>
+            <i />
+            SYNCED {formatRelative(account.lastSyncAt)}
+          </span>
+          <button className="mx-btn mx-btn-primary mx-topbar-compose" type="button" onClick={openCompose}>
+            COMPOSE <span>+</span>
+          </button>
+          <span className="mx-topbar-avatar" title={account.email}>
+            {initialsFromName(account.displayName || account.email)}
+          </span>
+        </div>
+      </header>
+      <div className="mx-workspace">
       {mobileSidebarOpen ? (
         <button
           type="button"
@@ -1640,7 +1701,7 @@ function MailWorkspace({
         </button>
 
         <nav className="mx-folders" aria-label="Folders">
-          <p className="mx-folders-label">Zoho Mail</p>
+          <p className="mx-folders-label">Mailboxes</p>
           {foldersQuery.isPending ? (
             <p className="mx-side-note">Loading folders…</p>
           ) : folders.length === 0 ? (
@@ -1784,6 +1845,12 @@ function MailWorkspace({
           </div>
           <div className="mx-listhead-row">
             <h1>{searching ? 'Search' : (activeFolder?.name ?? 'Mail')}</h1>
+            {searching ? null : (
+              <span className="mx-sticker" aria-hidden="true">
+                <b>{folders.find((folder) => folder.id === folderId)?.unreadCount ?? 0}</b>
+                UNREAD
+              </span>
+            )}
             <div className="mx-listhead-actions">
               <span className="mx-count">
                 {searching ? `${total} results` : `${total} messages`}
@@ -1800,38 +1867,6 @@ function MailWorkspace({
               </button>
             </div>
           </div>
-          <form
-            className="mx-search"
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault()
-              setSearchTerm(searchInput.trim())
-              setMessageId(null)
-            }}
-          >
-            <input
-              ref={searchRef}
-              className="mx-input"
-              type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Search mail… (from:, subject:, is:unread, has:attachment)"
-              aria-label="Search mail"
-            />
-            {searching || searchInput ? (
-              <button
-                type="button"
-                className="mx-search-clear"
-                aria-label="Clear search"
-                onClick={() => {
-                  setSearchInput('')
-                  setSearchTerm('')
-                }}
-              >
-                ×
-              </button>
-            ) : null}
-          </form>
           {selectMode ? (
             <div className="mx-bulkbar" role="toolbar" aria-label="Bulk actions">
               <span className="mx-bulk-count">{selectedIds.size} selected</span>
@@ -2127,21 +2162,21 @@ function MailWorkspace({
                 </button>
               ) : null}
               <button
-                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                className="mx-btn mx-btn-ghost mx-btn-tiny mx-btn-reply mx-reply-start"
                 type="button"
                 onClick={() => openReply(detail, 'reply')}
               >
                 Reply
               </button>
               <button
-                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                className="mx-btn mx-btn-ghost mx-btn-tiny mx-btn-reply"
                 type="button"
                 onClick={() => openReply(detail, 'replyAll')}
               >
                 Reply all
               </button>
               <button
-                className="mx-btn mx-btn-ghost mx-btn-tiny"
+                className="mx-btn mx-btn-ghost mx-btn-tiny mx-btn-reply"
                 type="button"
                 onClick={() => openReply(detail, 'forward')}
               >
@@ -2181,7 +2216,12 @@ function MailWorkspace({
                     href={attachmentUrl(att.id)}
                     download={att.filename}
                   >
-                    📎 {att.filename} <span>{formatBytes(att.sizeBytes)}</span>
+                    <span className="mx-attach-ic">
+                      {(att.filename.split('.').pop() ?? 'FILE').slice(0, 3).toUpperCase()}
+                    </span>
+                    <span className="mx-attach-name">{att.filename}</span>
+                    <span className="mx-attach-size">{formatBytes(att.sizeBytes)}</span>
+                    <span className="mx-attach-open">OPEN ↗</span>
                   </a>
                 ))}
               </div>
@@ -2196,9 +2236,22 @@ function MailWorkspace({
             ) : (
               <pre className="mx-body mx-body-text">{detail.bodyText ?? '(No content)'}</pre>
             )}
+            <div className="mx-reader-foot" aria-hidden="true">
+              <div className="mx-reader-note">
+                MAILX / SECURE READ / ZOHO IMAP
+                <br />
+                REF {detail.id.slice(0, 8).toUpperCase()} · TLS 1.3
+              </div>
+              <div className="mx-reader-barcode" />
+            </div>
           </article>
         )}
       </section>
+        <div className="mx-lens" aria-hidden="true">
+          <span className="mx-lens-ring" />
+          <b>LENS 01 / FOCUS</b>
+        </div>
+      </div>
 
       {composer ? (
         <ComposerOverlay
@@ -2357,25 +2410,6 @@ function MailWorkspace({
                   no signature.
                 </small>
               </label>
-              <label className="mx-field">
-                <span>Theme</span>
-                <select
-                  className="mx-input"
-                  value={settingsDraft.theme}
-                  onChange={(event) =>
-                    setSettingsDraft((current) => ({
-                      ...current,
-                      theme: event.target.value as MailXSettings['theme'],
-                    }))
-                  }
-                  disabled={settingsBusy}
-                >
-                  <option value="system">Match system</option>
-                  <option value="dark">Dark</option>
-                  <option value="light">Light</option>
-                </select>
-              </label>
-
               <div className="mx-settings-section">
                 <h3>Templates</h3>
                 {templates.length === 0 ? (
