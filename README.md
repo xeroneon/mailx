@@ -8,7 +8,7 @@ into a local indexed store. No Big Tech mail UI, no Google push.
 
 **Status: M11 complete — server 2.4.1, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
 Signed APK:
-[`mailx-native-v1.7.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.7.0)
+[`mailx-native-v1.10.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.10.0)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
 
 ## Features
@@ -112,7 +112,7 @@ be revoked individually.
   forward with the conversation view and a card-based full-screen reader;
   system Back returns from message/drawer/composer; closing the composer
   auto-saves drafts. Signed releases go to
-  Forgejo `xeroneon/mailx-releases`; v1.7.0 is the latest release there.
+  Forgejo `xeroneon/mailx-releases`; v1.10.0 is the latest release there.
 - **`packages/contract`** — zod schemas + JSON fixtures shared by TS and Kotlin
   tests (source of truth for `/api/v1`).
 - **`packages/core`** — pure helpers: scrypt password hashing, token hashing,

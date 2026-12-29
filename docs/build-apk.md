@@ -5,17 +5,28 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.9.0 latest (`android-v1.9.0`, release id 232, asset id 207) — Paper
-Signal UI release.** `mailx-native-v1.9.0.apk` (8,831,698 bytes, SHA-256
+**Status: v1.10.0 latest (`android-v1.10.0`, release id 239, asset id 213) —
+Paper Signal Carbon dark theme release.** `mailx-native-v1.10.0.apk`
+(8,831,702 bytes, SHA-256
+`36744534b71b3c922fdbc30a2a809874b84f23b097aa925da13a28bfd7d8ea09`,
+versionCode 11000, 22/22 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.10.0`
+— System / Paper (light) / Carbon (dark) appearance picker in Settings,
+semantic Paper/Carbon color scheme across auth, connect, inbox, reader,
+compose, settings and drawer, dark system bars on Carbon, and full-strength
+lime wedge. Source commit `746ce38`; built from clean detached worktree
+`~/mailx-v1.10.0-wk`; **source signing env with
+`set -a; source ~/.secrets/xeroneon-mailx-android-signing.env; set +a`**.
+No mail/API changes (compatible with server 2.4.x).
+
+v1.9.0 (`android-v1.9.0`, release id 232, asset id 207) — Paper Signal UI
+release: `mailx-native-v1.9.0.apk` (8,831,698 bytes, SHA-256
 `57cb052a79a0ffd021944c453f72936562a445a93106268f5adb18b517e2658f`,
 versionCode 10900, 22/22 JVM tests) at
 `https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.9.0`
-— every Compose screen (auth, connect, inbox, reader, compose, settings,
-drawer, splash) reskinned in Paper Signal; Archivo/Anton/Plex Mono bundled,
-light system bars, dead theme picker removed. Source commit `4224e45`; built
-from clean detached worktree `~/mailx-v1.9.0-wk`; **source signing env with
-`set -a; source ~/.secrets/xeroneon-mailx-android-signing.env; set +a`**.
-No mail/API changes (compatible with server 2.4.x).
+— every Compose screen reskinned in Paper Signal; Archivo/Anton/Plex Mono
+bundled, light system bars. Source commit `4224e45`; built from worktree
+`~/mailx-v1.9.0-wk`.
 
 v1.8.0 (`android-v1.8.0`, release id 230, asset id 205) — Paper Signal icon
 release (`mailx-native-v1.8.0.apk`, 8,324,910 bytes, SHA-256
