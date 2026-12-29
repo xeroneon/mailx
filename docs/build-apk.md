@@ -5,16 +5,27 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.7.0 latest (`android-v1.7.0`, release id 193) — M10 power features (2FA sign-in + API compatibility).**
+**Status: v1.7.1 latest (`android-v1.7.1`, release id 226, asset id 202) — Space Glow
+"Nebula Envelope" launcher/in-app icon.** `mailx-native-v1.7.1.apk`
+(8,328,674 bytes, SHA-256
+`c53b72ac209a3a9e394d8c880b9af03db83be834d36e77a72431ab2825683e63`,
+versionCode 10701, 22/22 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.7.1`
+— new adaptive background/foreground/monochrome icon layers, 24dp status glyph,
+matching Compose `LogoMark`; no mail/API changes from v1.7.0 (compatible with
+server 2.4.x). Built from clean detached worktree `~/mailx-v1.7.1-wk` at
+`0d0051d`; **source signing env with
+`set -a; source ~/.secrets/xeroneon-mailx-android-signing.env; set +a`** (file
+has no `export` lines, otherwise Gradle produces an unsigned APK).
+
+v1.7.0 (`android-v1.7.0`, release id 193, asset 173) — M10 power features (2FA sign-in + API compatibility):
 `mailx-native-v1.7.0.apk` (8,325,574 bytes, SHA-256
 `eb4ca687fbbb81b7e7fdd50242e08be8965333af67761154d38feb8fa7addeed`,
 versionCode 10700, 22/22 JVM tests) at
 `https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.7.0`
 — TOTP/recovery-code login fields, API-compatible with server 2.4.0 (web carries
 the full M10 folders/filters/rich/scheduled/passkey/import UI). Built from clean
-detached worktree `~/mailx-v1.7.0-wk` at `cc3214d`; **source signing env with
-`set -a; source ~/.secrets/xeroneon-mailx-android-signing.env; set +a`** (file
-has no `export` lines, otherwise Gradle produces an unsigned APK).
+detached worktree `~/mailx-v1.7.0-wk` at `cc3214d`.
 v1.6.0 (release 189, asset 170) M9 reliability & notifications:
 `mailx-native-v1.6.0.apk` 8,325,574 bytes, SHA-256
 `bd4b8ae7723e706ef891c51b61839eb80ee1e00f7fe9fa64ede2735562ee0e65`,
