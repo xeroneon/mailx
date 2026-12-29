@@ -446,6 +446,35 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
 - **Tests:** `apps/api/test/mail.test.ts` asserts Notification incremental mail
   emits a new-mail event while Sent never does.
 
+## M11 — ContactsX contacts integration (live 2026-12-29, server 2.4.1)
+
+- **Feature:** compose To/Cc autocomplete merges mail-history contacts with
+  ContactsX contacts (ContactsX-only entries come back with `count: 0`); the
+  reader has an **Add to ContactsX** button next to Star/Mark read that calls
+  `POST /api/v1/contacts/quick` (idempotent by email/phone) on ContactsX.
+- **Server API:**
+  - `GET /api/v1/contacts?q=&limit=` — history + ContactsX, deduped by email,
+    ranked by match specificity then history count, capped at `limit` (≤25).
+    ContactsX failures are swallowed so autocomplete still works from history.
+  - `POST /api/v1/contacts/add` `{email, name?}` — validates email, requires
+    the ContactsX client, returns `{contact, created}`; 503 when unconfigured,
+    502 `upstream_error` when ContactsX rejects.
+- **Config (in `/mnt/user/appdata/mailx/mailx.env`, 0600):**
+  `MAILX_CONTACTSX_URL=https://contacts.xeroneon.dev`,
+  `MAILX_CONTACTSX_TOKEN=<cxs_ write token>` (token value is in
+  `~/.hermes/secrets/mailx-contactsx.json`; ContactsX Settings → API tokens
+  shows the token row `MailX` scope `write` and can revoke it),
+  `MAILX_CONTACTSX_TIMEOUT_MS=3500`. Client lives in
+  `apps/api/src/contactsx.ts`; injectable `contactsxFetch` in `buildApp` for
+  tests.
+- **Live verification:** MailX login → `GET /contacts?q=Ashton` returned the
+  ContactsX contact `Ashton Simmons <ashton.simmons@rouseproperties.com>`
+  (count 0); `POST /contacts/add` with a QA email returned `created: true`
+  then `created: false` on retry; QA contact deleted/purged in ContactsX.
+  `pnpm check` green: 71 TS tests (new `apps/api/test/contactsx.test.ts`).
+- **Image:** `mailx:egghead20261228-1826`; code commit `f1c8952` (also commits
+  the pending 2.4.1 notify-folder fix).
+
 ## First-run / clean-slate bootstrap (if ever rebuilding)
 
 1. Start the container with a fresh `/data` and `MAILX_ALLOW_SIGNUP=true`.

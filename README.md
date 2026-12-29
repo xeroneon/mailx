@@ -6,7 +6,7 @@ A self-hosted mail client for your **Zoho Mail** mailbox: a fast web app and a
 native Android app, backed by a MailX server that syncs Zoho over IMAP/SMTP
 into a local indexed store. No Big Tech mail UI, no Google push.
 
-**Status: M10 complete — server 2.4.1, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
+**Status: M11 complete — server 2.4.1, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
 Signed APK:
 [`mailx-native-v1.7.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.7.0)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
@@ -20,6 +20,9 @@ Signed APK:
 - **Reader & organization:** star/read/unread, archive, trash/permanent delete,
   generic move, bulk select/actions, snooze (moves to Zoho Snoozed and restores
   when due), conversation threads, IMAP drafts with auto-save on close.
+- **ContactsX integration:** compose autocomplete merges ContactsX contacts with
+  mail-history suggestions; the reader has **Add to ContactsX** for unknown
+  senders (uses a scoped ContactsX API token, configured in `mailx.env`).
 - **Search:** local SQLite FTS5 with operators `from:`, `subject:`,
   `in:`/`folder:`, `is:unread`, `has:attachment` — never live IMAP SEARCH.
 - **Compose:** reply / reply-all / forward with `In-Reply-To`/`References`,
