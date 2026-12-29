@@ -6,10 +6,10 @@
  * - Navigation: network-first; caches the generic `/` app shell (SSR contains
  *   only the loading shell, never mail data) and falls back to it offline.
  */
-const SHELL_CACHE = 'mailx-shell-v4'
-const NAV_CACHE = 'mailx-nav-v4'
-const API_CACHE = 'mailx-api-v4'
-const MEDIA_CACHE = 'mailx-media-v4'
+const SHELL_CACHE = 'mailx-shell-v5'
+const NAV_CACHE = 'mailx-nav-v5'
+const API_CACHE = 'mailx-api-v5'
+const MEDIA_CACHE = 'mailx-media-v5'
 const PRIVATE_CACHES = [API_CACHE, MEDIA_CACHE]
 const ALL_CACHES = [SHELL_CACHE, NAV_CACHE, API_CACHE, MEDIA_CACHE]
 const PRECACHE = [
@@ -21,6 +21,11 @@ const PRECACHE = [
   '/icon-192.png',
   '/icon-512.png',
   '/apple-touch-icon.png',
+  '/fonts/archivo-var.woff2',
+  '/fonts/anton.woff2',
+  '/fonts/plex-mono-400.woff2',
+  '/fonts/plex-mono-500.woff2',
+  '/fonts/plex-mono-600.woff2',
 ]
 const API_CACHE_MAX_ENTRIES = 160
 const MEDIA_CACHE_MAX_ENTRIES = 40

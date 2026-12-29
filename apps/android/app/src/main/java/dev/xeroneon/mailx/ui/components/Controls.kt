@@ -44,125 +44,76 @@ import dev.xeroneon.mailx.ui.theme.LocalMx
 
 /**
  * The MailX mark drawn from the same 108-unit geometry as
- * docs/icon-concepts/generate.py (Space Glow — S1 Nebula Envelope):
- * deep-space plate, nebula, starfield, sparkles and a glowing white envelope.
+ * docs/icon-concepts/generate.py (Paper Signal — Graphic Realism):
+ * warm paper, lime ink wedge, carbon-ink chamfered slab, paper envelope and
+ * a lime seal sticker.
  */
 @Composable
 fun LogoMark(size: Dp = 64.dp) {
-    Canvas(Modifier.size(size).clip(RoundedCornerShape(size * 0.25f))) {
+    Canvas(Modifier.size(size).clip(RoundedCornerShape(size * 0.2f))) {
         val s = this.size.minDimension
         val u = s / 108f
-        fun pt(x: Float, y: Float) = Offset(x * u, y * u)
-        fun sparkle(cx: Float, cy: Float, r: Float, alpha: Float) {
-            val k = 0.26f
-            val path = Path().apply {
-                moveTo((cx) * u, (cy - r) * u)
-                lineTo((cx + r * k) * u, (cy - r * k) * u)
-                lineTo((cx + r) * u, (cy) * u)
-                lineTo((cx + r * k) * u, (cy + r * k) * u)
-                lineTo((cx) * u, (cy + r) * u)
-                lineTo((cx - r * k) * u, (cy + r * k) * u)
-                lineTo((cx - r) * u, (cy) * u)
-                lineTo((cx - r * k) * u, (cy - r * k) * u)
-                close()
+        val k = 0.93f
+        fun g(x: Float, y: Float) = Offset((54f + (x - 54f) * k) * u, (54f + (y - 54f) * k) * u)
+
+        // Warm paper + lime ink wedge behind the slab.
+        drawRect(Color(0xFFF0EFE8))
+        val wedge = Path().apply {
+            moveTo(108f * u, 0f)
+            lineTo(108f * u, 108f * u)
+            lineTo(0f, 108f * u)
+            close()
+        }
+        drawPath(wedge, Color(0xFFC8FF14))
+
+        // Carbon-ink slab with four chamfered corners.
+        val slab = Path().apply {
+            val pts = listOf(
+                40f to 26f, 68f to 26f, 82f to 40f, 82f to 68f,
+                68f to 82f, 40f to 82f, 26f to 68f, 26f to 40f,
+            )
+            val first = g(pts[0].first, pts[0].second)
+            moveTo(first.x, first.y)
+            for ((x, y) in pts.drop(1)) {
+                val p = g(x, y)
+                lineTo(p.x, p.y)
             }
-            drawPath(path, Color.White.copy(alpha = alpha))
+            close()
         }
+        drawPath(slab, Color(0xFF0A0B09))
 
-        // Deep-space plate.
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF151033), Color(0xFF0B071A), Color(0xFF04030A)),
-                start = Offset.Zero,
-                end = Offset(s, s),
-            ),
-        )
-        // Nebula clouds.
-        fun nebula(cx: Float, cy: Float, rx: Float, ry: Float, color: Color, alpha: Float) {
-            drawOval(
-                brush = Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = alpha), color.copy(alpha = 0f)),
-                    center = pt(cx, cy),
-                    radius = maxOf(rx, ry) * u,
-                ),
-                topLeft = pt(cx - rx, cy - ry),
-                size = Size(rx * 2 * u, ry * 2 * u),
-            )
-        }
-        nebula(54f, 53f, 48f, 44f, Color(0xFFA78BFA), 0.22f)
-        nebula(79f, 20f, 38f, 30f, Color(0xFF7C3AED), 0.50f)
-        nebula(19f, 87f, 38f, 34f, Color(0xFF4F46E5), 0.30f)
-        nebula(88f, 84f, 22f, 20f, Color(0xFFC084FC), 0.18f)
-
-        // Starfield + sparkles.
-        val stars = arrayOf(
-            floatArrayOf(18f, 18f, 0.6f, 0.55f), floatArrayOf(29f, 27f, 0.45f, 0.40f),
-            floatArrayOf(36f, 12f, 0.65f, 0.65f), floatArrayOf(66f, 12f, 0.5f, 0.45f),
-            floatArrayOf(86f, 20f, 0.6f, 0.55f), floatArrayOf(94f, 40f, 0.45f, 0.40f),
-            floatArrayOf(14f, 46f, 0.55f, 0.45f), floatArrayOf(88f, 60f, 0.6f, 0.55f),
-            floatArrayOf(79f, 77f, 0.45f, 0.40f), floatArrayOf(70f, 90f, 0.55f, 0.45f),
-            floatArrayOf(40f, 86f, 0.45f, 0.35f), floatArrayOf(22f, 92f, 0.55f, 0.40f),
-        )
-        for (star in stars) {
-            drawCircle(
-                color = Color.White.copy(alpha = star[3]),
-                radius = star[2] * u,
-                center = pt(star[0], star[1]),
-            )
-        }
-        sparkle(80f, 17f, 3.1f, 0.95f)
-        sparkle(15f, 36f, 2.2f, 0.95f)
-        sparkle(89f, 73f, 1.9f, 0.95f)
-        sparkle(63f, 90f, 1.4f, 0.95f)
-
-        // Envelope glow (layered strokes stand in for the SVG blur).
-        val bodyTopLeft = pt(29f, 35f)
-        val bodySize = Size(50f * u, 38f * u)
-        val bodyCorner = CornerRadius(7f * u, 7f * u)
+        // Paper envelope + ink flap.
+        val envTopLeft = g(38f, 44f)
+        val envSize = Size(32f * k * u, 22f * k * u)
+        drawRect(Color(0xFFFBFAF4), topLeft = envTopLeft, size = envSize)
         val flap = Path().apply {
-            moveTo(33f * u, 39.5f * u)
-            lineTo(54f * u, 56f * u)
-            lineTo(75f * u, 39.5f * u)
+            val a = g(38.8f, 45.4f)
+            val b = g(54f, 57f)
+            val c = g(69.2f, 45.4f)
+            moveTo(a.x, a.y)
+            lineTo(b.x, b.y)
+            lineTo(c.x, c.y)
         }
-        val glowOuter = Stroke(
-            width = 8f * u,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
+        drawPath(
+            flap,
+            Color(0xFF0A0B09),
+            style = Stroke(width = 2.6f * k * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
-        val glowInner = Stroke(
-            width = 5f * u,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
-        )
-        drawRoundRect(color = Color(0xFF8B5CF6).copy(alpha = 0.24f), topLeft = bodyTopLeft, size = bodySize, cornerRadius = bodyCorner, style = glowOuter)
-        drawPath(flap, Color(0xFF8B5CF6).copy(alpha = 0.24f), style = glowOuter)
-        drawRoundRect(color = Color(0xFF8B5CF6).copy(alpha = 0.22f), topLeft = bodyTopLeft, size = bodySize, cornerRadius = bodyCorner, style = glowInner)
-        drawPath(flap, Color(0xFF8B5CF6).copy(alpha = 0.22f), style = glowInner)
-        drawRoundRect(color = Color(0xFFDDD6FE).copy(alpha = 0.30f), topLeft = bodyTopLeft, size = bodySize, cornerRadius = bodyCorner, style = glowInner)
-        drawPath(flap, Color(0xFFDDD6FE).copy(alpha = 0.30f), style = glowInner)
 
-        // Envelope glass fill + crisp white neon strokes.
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFFA78BFA).copy(alpha = 0.58f),
-                    Color(0xFF7C3AED).copy(alpha = 0.42f),
-                    Color(0xFF5B21B6).copy(alpha = 0.36f),
-                ),
-                start = pt(29f, 35f),
-                end = pt(79f, 73f),
-            ),
-            topLeft = bodyTopLeft,
-            size = bodySize,
-            cornerRadius = bodyCorner,
+        // Lime seal sticker with ink plus.
+        val sealCenter = g(72f, 72f)
+        val sealR = 5.2f * k * u
+        drawCircle(Color(0xFFC8FF14), radius = sealR, center = sealCenter)
+        drawCircle(
+            Color(0xFF0A0B09),
+            radius = sealR,
+            center = sealCenter,
+            style = Stroke(width = 1.5f * k * u),
         )
-        val crisp = Stroke(width = 4.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawRoundRect(color = Color.White, topLeft = bodyTopLeft, size = bodySize, cornerRadius = bodyCorner, style = crisp)
-        drawPath(flap, Color.White, style = crisp)
-
-        // Corner sparkle over the envelope.
-        sparkle(76f, 30f, 4.2f, 0.22f)
-        sparkle(76f, 30f, 3.2f, 0.95f)
+        val plusHalf = 2.5f * k * u
+        val plusStroke = 2.1f * k * u
+        drawLine(Color(0xFF0A0B09), Offset(sealCenter.x - plusHalf, sealCenter.y), Offset(sealCenter.x + plusHalf, sealCenter.y), plusStroke)
+        drawLine(Color(0xFF0A0B09), Offset(sealCenter.x, sealCenter.y - plusHalf), Offset(sealCenter.x, sealCenter.y + plusHalf), plusStroke)
     }
 }
 

@@ -1,60 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Violet neon glow layers (soft outer, softer inner) -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.93" android:scaleY="0.93">
+    <!-- Carbon-ink die-cut slab. -->
+    <path android:pathData="M40,26 H68 L82,40 V68 L68,82 H40 L26,68 V40 Z" android:fillColor="#FF0A0B09" />
+    <!-- Paper envelope + ink flap. -->
+    <path android:pathData="M38,44 H70 V66 H38 Z" android:fillColor="#FFFBFAF4" />
     <path
-        android:pathData="M42,41.33 h24 a4.67,4.67 0 0 1 4.67,4.67 v16 a4.67,4.67 0 0 1 -4.67,4.67 h-24 a4.67,4.67 0 0 1 -4.67,-4.67 v-16 a4.67,4.67 0 0 1 4.67,-4.67 z"
+        android:pathData="M38.8,45.4 L54,57 L69.2,45.4"
         android:fillColor="#00000000"
-        android:strokeColor="#B88B5CF6"
-        android:strokeWidth="5.33"
-        android:strokeLineJoin="round"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M40,44.33 L54,55.33 L68,44.33"
-        android:fillColor="#00000000"
-        android:strokeColor="#B88B5CF6"
-        android:strokeWidth="5.33"
-        android:strokeLineJoin="round"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M42,41.33 h24 a4.67,4.67 0 0 1 4.67,4.67 v16 a4.67,4.67 0 0 1 -4.67,4.67 h-24 a4.67,4.67 0 0 1 -4.67,-4.67 v-16 a4.67,4.67 0 0 1 4.67,-4.67 z"
-        android:fillColor="#00000000"
-        android:strokeColor="#80DDD6FE"
-        android:strokeWidth="3.33"
-        android:strokeLineJoin="round"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M40,44.33 L54,55.33 L68,44.33"
-        android:fillColor="#00000000"
-        android:strokeColor="#80DDD6FE"
-        android:strokeWidth="3.33"
-        android:strokeLineJoin="round"
-        android:strokeLineCap="round" />
-    <!-- Envelope: translucent violet glass fill + crisp white neon stroke -->
-    <path
-        android:pathData="M42,41.33 h24 a4.67,4.67 0 0 1 4.67,4.67 v16 a4.67,4.67 0 0 1 -4.67,4.67 h-24 a4.67,4.67 0 0 1 -4.67,-4.67 v-16 a4.67,4.67 0 0 1 4.67,-4.67 z"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.93"
-        android:strokeLineJoin="round">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="37.33" android:startY="41.33"
-                android:endX="70.67" android:endY="66.67"
-                android:startColor="#94A78BFA"
-                android:centerColor="#6B7C3AED"
-                android:endColor="#5C5B21B6" />
-        </aapt:attr>
-    </path>
-    <path
-        android:pathData="M40,44.33 L54,55.33 L68,44.33"
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.93"
+        android:strokeColor="#FF0A0B09"
+        android:strokeWidth="2.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
+    <!-- Lime seal sticker. -->
+    <path
+        android:pathData="M66.8,72 a5.2,5.2 0 1 0 10.4,0 a5.2,5.2 0 1 0 -10.4,0 z"
+        android:fillColor="#FFC8FF14"
+        android:strokeColor="#FF0A0B09"
+        android:strokeWidth="1.5" />
+    <path
+        android:pathData="M69.5,72 H74.5 M72,69.5 V74.5"
+        android:fillColor="#00000000"
+        android:strokeColor="#FF0A0B09"
+        android:strokeWidth="2.1" />
+    </group>
 </vector>
