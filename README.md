@@ -20,7 +20,8 @@ Signed APK:
 - **Reader & organization:** star/read/unread, archive, trash/permanent delete,
   generic move, bulk select/actions, snooze (moves to Zoho Snoozed and restores
   when due), conversation threads, IMAP drafts with auto-save on close.
-- **ContactsX integration:** compose autocomplete merges ContactsX contacts with
+- **ContactsX integration:** compose autocomplete merges ContactsX contacts (ranked by
+  usage counts, recorded via `POST /contacts/used`) with
   mail-history suggestions; the reader has **Add to ContactsX** for unknown
   senders (uses a scoped ContactsX API token, configured in `mailx.env`).
 - **Search:** local SQLite FTS5 with operators `from:`, `subject:`,

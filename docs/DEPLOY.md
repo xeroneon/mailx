@@ -467,6 +467,13 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
   `MAILX_CONTACTSX_TIMEOUT_MS=3500`. Client lives in
   `apps/api/src/contactsx.ts`; injectable `contactsxFetch` in `buildApp` for
   tests.
+  - Usage ranking (commit `efb6327`, image `mailx:egghead20261228-1926`):
+    ContactsX items now carry their `useCount` from ContactsX and are merged
+    with mail-history counts; `POST /api/v1/contacts/used` `{email}` calls
+    ContactsX `POST /api/v1/contacts/touch` and the web compose UI reports each
+    picked recipient. Live verified: picking `phase3.qa.contact@example.org`
+    incremented ContactsX `useCount` to 2 and MailX `GET /contacts?q=Shared
+    Phase3` returned count 2.
 - **Live verification:** MailX login → `GET /contacts?q=Ashton` returned the
   ContactsX contact `Ashton Simmons <ashton.simmons@rouseproperties.com>`
   (count 0); `POST /contacts/add` with a QA email returned `created: true`
