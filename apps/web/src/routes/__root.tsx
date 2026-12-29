@@ -24,6 +24,8 @@ export const Route = createRootRouteWithContext<{
       { rel: 'stylesheet', href: tokensCss },
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+      { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },
+      { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicon-16x16.png' },
       { rel: 'manifest', href: '/manifest.webmanifest' },
       { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
     ],
@@ -40,7 +42,7 @@ function RootComponent() {
       // Storage disabled — keep the OS theme.
     }
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js?v=3').catch(() => {
+      navigator.serviceWorker.register('/sw.js?v=4').catch(() => {
         // PWA offline shell is optional; the app works online without it.
       })
     }
