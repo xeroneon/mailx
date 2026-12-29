@@ -6,9 +6,9 @@ A self-hosted mail client for your **Zoho Mail** mailbox: a fast web app and a
 native Android app, backed by a MailX server that syncs Zoho over IMAP/SMTP
 into a local indexed store. No Big Tech mail UI, no Google push.
 
-**Status: M11 complete — server 2.4.1, live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
+**Status: server 2.5.0 (instant mail caching), live at [mail.xeroneon.dev](https://mail.xeroneon.dev).**
 Signed APK:
-[`mailx-native-v1.10.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.10.0)
+[`mailx-native-v1.11.0.apk`](https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.11.0)
 (Obtainium source: `https://git.xeroneon.dev/xeroneon/mailx-releases`).
 
 ## Features
@@ -17,6 +17,14 @@ Signed APK:
   Newsletter, Sent, Drafts, Archive, Snoozed, Spam, Templates, Trash),
   on-demand `BODY.PEEK[]` reading, sanitized HTML, attachment download. The
   mailbox app password stays server-side and is never returned to clients.
+- **Instant mail:** recent message bodies are prefetched in the background after
+  each sync (batched over one IMAP connection, inbox-first) and cached in
+  SQLite/attachments; concurrent opens share one in-flight fetch. The web app
+  persists its TanStack Query cache to localStorage and prefetches rows on
+  hover/focus, while Android paints cached details/lists immediately and
+  refreshes in the background (stale-while-revalidate) with background
+  detail prefetch — opening mail feels immediate instead of showing loading
+  bars.
 - **Reader & organization:** star/read/unread, archive, trash/permanent delete,
   generic move, bulk select/actions, snooze (moves to Zoho Snoozed and restores
   when due), conversation threads, IMAP drafts with auto-save on close.

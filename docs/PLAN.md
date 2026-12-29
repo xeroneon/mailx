@@ -6,9 +6,12 @@ Android app (Kotlin/Compose), both backed by a MailX server that talks to
 Zoho over **IMAP + SMTP** and keeps a local indexed mail store so search,
 reading and the phone are fast and not throttled by Zoho.
 
-Status: **M10 complete + M11 ContactsX integration (server 2.4.1, Android
-v1.7.0)** — live at
-`https://mail.xeroneon.dev` on Egghead (`192.168.1.108`) docker. M0–M9
+Status: **M10 + M11 complete + server 2.5.0 instant mail caching / Android
+v1.11.0** — live at
+`https://mail.xeroneon.dev` on Egghead (`192.168.1.108`) docker. Server 2.5.0
+prefetches recent bodies in batches after sync and dedupes in-flight fetches;
+web persists the query cache and prefetches on hover; Android v1.11.0 paints
+cached mail instantly and refreshes in the background. M0–M9
 complete (auth, Zoho IMAP sync, reader, threading, drafts, FTS5 search,
 organization, UnifiedPush ntfy, settings, contacts, accounts, PWA, tokens/
 templates/snooze/export, attachments/pagination, hardening/backups, snooze

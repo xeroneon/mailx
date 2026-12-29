@@ -5,8 +5,21 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.10.0 latest (`android-v1.10.0`, release id 239, asset id 213) —
-Paper Signal Carbon dark theme release.** `mailx-native-v1.10.0.apk`
+**Status: v1.11.0 latest (`android-v1.11.0`, release id 248, asset id 220) —
+instant mail caching release.** `mailx-native-v1.11.0.apk`
+(8,831,702 bytes, SHA-256
+`71c2f9d952601b28d78fe22af3ccb19664d0219443e9aa5f572fcf7baac27238`,
+versionCode 11100, 22/22 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.11.0`
+— cached reader paints immediately with background refresh/thread/mark-read,
+detail prefetch after list load, cached-mailbox launch, main-thread cache
+writes moved to IO; pairs with server 2.5.0 body prefetch. Source commit
+`3a8f2e9`; built from clean detached worktree `~/mailx-v1.11.0-wk`; signing
+env sourced with `set -a; source ~/.secrets/xeroneon-mailx-android-signing.env;
+set +a`.
+
+v1.10.0 (`android-v1.10.0`, release id 239, asset id 213) — Paper Signal
+Carbon dark theme release: `mailx-native-v1.10.0.apk`
 (8,831,702 bytes, SHA-256
 `36744534b71b3c922fdbc30a2a809874b84f23b097aa925da13a28bfd7d8ea09`,
 versionCode 11000, 22/22 JVM tests) at

@@ -482,6 +482,52 @@ To change only the env file: edit `/mnt/user/appdata/mailx/mailx.env`, then
 - **Image:** `mailx:egghead20261228-1826`; code commit `f1c8952` (also commits
   the pending 2.4.1 notify-folder fix).
 
+## Server 2.5.0 — instant mail caching (live 2026-12-29, Android v1.11.0)
+
+- **Problem:** every first open of a message blocked on a Zoho IMAP
+  `BODY.PEEK[]` fetch (~0.7–0.9 s per cold message), and the web/Android
+  clients showed loading bars on each open and after reload.
+- **Server:** new `apps/api/src/mail/body-cache.ts` `MessageBodyService` owns
+  fetch+store+attachment-cache pruning. Sync completion (`SyncEngine` `onSynced` wired in
+  `index.ts`) queues `prefetchAccount(accountId)`, which takes the newest
+  uncached bodies inbox-first (`listMessagesNeedingBody`, skipping
+  trash/spam/templates) capped by `MAILX_BODY_PREFETCH_LIMIT` (default 30,
+  0 disables) and fetches in chunks of 10 over one IMAP connection using new
+  `ImapflowGateway.fetchBodies` (`{uid: true, source: true}`). Concurrent
+  on-demand opens share the same in-flight promise, so a message is never
+  fetched twice. GET `/api/v1/messages/:id` still returns immediately for
+  cached bodies.
+- **Web:** `query-persist.ts` persists the TanStack Query cache
+  (me/settings/accounts/folders/messages/message/thread) to localStorage
+  `mailx.query-cache.v1`, hydrated after mount in `__root.tsx`, cleared on
+  logout and 401. `message`/`thread` staleTime 5 min/gcTime 30 min; message
+  rows prefetch detail+thread after 90 ms hover/focus; the reader shows a
+  subject/meta shell from the list summary while the body loads. Derived
+  `activeFolderId` avoids the inbox-render effect delay. SW caches bumped to
+  v7 (`/sw.js?v=7`).
+- **Android v1.11.0:** `openMessage` paints `offlineCache.getDetail` immediately
+  with no top progress bar, refreshes in the background, moves thread fetch
+  and mark-read off the paint path, and guards stale responses with
+  `openRequestSeq`/`pendingOpenId`. `loadMessages` paints cached folder pages
+  and `prefetchDetails` warms top 6 details. `start()` shows cached me+mailbox
+  before `/auth/me` returns.
+- **Verified live:** container `mailx:egghead20261229-cache2`; health reports
+  `2.5.0`. After boot 30 bodies were prefetched within ~15 s with no prefetch
+  errors; first-page opens dropped from ~0.7–0.9 s to ~0.10–0.12 s. Headless
+  browser: full reader body present 50 ms after click (cached), 50 list rows +
+  no splash 550 ms after reload, `mailx.query-cache.v1` persisted (~38 KB).
+- **Android v1.11.0** (`android-v1.11.0`, release id 248, asset id 220;
+  8,831,702 bytes; SHA-256
+  `71c2f9d952601b28d78fe22af3ccb19664d0219443e9aa5f572fcf7baac27238`;
+  versionCode 11100; 22/22 JVM tests; cert `36a0f083…738b1d`) published at
+  `https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.11.0`
+  (source `3a8f2e9`, worktree `~/mailx-v1.11.0-wk`). Verified on the
+  `mailx-test` emulator: login showed the 189-message inbox, tapping a read
+  message rendered the full reader body (no loading bar) within the first UI
+  dump (~1 s including dump overhead).
+- **Tests:** `pnpm check` green — 74 TS tests (new
+  `apps/api/test/body-cache.test.ts` batching + in-flight dedupe).
+
 ## First-run / clean-slate bootstrap (if ever rebuilding)
 
 1. Start the container with a fresh `/data` and `MAILX_ALLOW_SIGNUP=true`.
