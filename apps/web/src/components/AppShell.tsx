@@ -10,6 +10,7 @@ import {
   apiCancelScheduledSend,
   apiAddContact,
   apiConnectAccount,
+  apiRecordContactUse,
   apiContacts,
   apiCreateFilter,
   apiCreateFolder,
@@ -3209,6 +3210,9 @@ function ComposerOverlay({
     else setCc(next)
     setContactQuery('')
     setActiveAddressField(null)
+    void apiRecordContactUse(contact.email).catch(() => {
+      // Usage tracking is best-effort and must never block composing.
+    })
   }
 
   async function attachFiles(fileList: FileList | null) {

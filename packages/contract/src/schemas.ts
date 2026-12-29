@@ -442,6 +442,12 @@ export const addContactRequestSchema = z.object({
 export const addContactResponseSchema = okEnvelope(
   z.object({ contact: contactSchema, created: z.boolean() }),
 )
+export const contactUsedRequestSchema = z.object({
+  email: z.string().trim().min(3).max(254),
+})
+export const contactUsedResponseSchema = okEnvelope(
+  z.object({ updated: z.number().int().nonnegative() }),
+)
 
 export type ThemePreference = z.infer<typeof themePreferenceSchema>
 export type UserSettings = z.infer<typeof userSettingsSchema>
@@ -451,6 +457,8 @@ export type Contact = z.infer<typeof contactSchema>
 export type ContactsData = z.infer<typeof contactsResponseSchema>['data']
 export type AddContactInput = z.infer<typeof addContactRequestSchema>
 export type AddContactData = z.infer<typeof addContactResponseSchema>['data']
+export type ContactUsedInput = z.infer<typeof contactUsedRequestSchema>
+export type ContactUsedData = z.infer<typeof contactUsedResponseSchema>['data']
 
 // ── M6: API tokens, templates, snooze, export/import ─────────────────────────
 export const apiTokenScopeSchema = z.enum(['full', 'read_only'])

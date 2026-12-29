@@ -388,6 +388,12 @@ export const apiAddContact = (email: string, name?: string) =>
     body: JSON.stringify({ email, ...(name ? { name } : {}) }),
   })
 
+export const apiRecordContactUse = (email: string) =>
+  apiRequest<{ updated: number }>('/api/v1/contacts/used', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  })
+
 export type ApiTokenDto = {
   id: string
   name: string

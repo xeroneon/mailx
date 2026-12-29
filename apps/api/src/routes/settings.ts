@@ -2,6 +2,7 @@ import {
   API_PREFIX,
   ERROR_CODES,
   addContactRequestSchema,
+  contactUsedRequestSchema,
   importDataRequestSchema,
   updateSettingsRequestSchema,
 } from '@mailx/contract'
@@ -84,7 +85,7 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
     for (const c of history) byEmail.set(c.email.toLowerCase(), c)
     for (const c of external) {
       const key = c.email.toLowerCase()
-      if (!byEmail.has(key)) byEmail.set(key, { ...c, count: 0 })
+      if (!byEmail.has(key)) byEmail.set(key, c)
     }
     const needle = q.trim().toLowerCase()
     const score = (c: { name: string; email: string; count: number }): number => {
@@ -136,6 +137,29 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
           created: saved.created,
         },
       })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'ContactsX request failed.'
+      return fail(reply, 502, ERROR_CODES.upstreamError, message)
+    }
+  })
+
+  app.post(`${API_PREFIX}/contacts/used`, async (req, reply) => {
+    const user = authUser(req, reply)
+    if (!user) return
+    const parsed = parseBody(contactUsedRequestSchema, req.body ?? {})
+    if (!parsed.ok) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Invalid contact-used request.', parsed.details)
+    }
+    const email = parsed.data.email.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Enter a valid email address.')
+    }
+    if (!deps.contactsx) {
+      return fail(reply, 503, ERROR_CODES.upstreamError, 'ContactsX integration is not configured.')
+    }
+    try {
+      const result = await deps.contactsx.recordUse(email)
+      return reply.send({ ok: true as const, data: { updated: result.updated } })
     } catch (err) {
       const message = err instanceof Error ? err.message : 'ContactsX request failed.'
       return fail(reply, 502, ERROR_CODES.upstreamError, message)

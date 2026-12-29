@@ -185,4 +185,41 @@ describe('ContactsX integration', () => {
     await off.close()
     rmSync(dir2, { recursive: true, force: true })
   })
+
+  it('maps ContactsX usage counts and records contact usage', async () => {
+    contactsxResponses.push(
+      jsonResponse({
+        ok: true,
+        data: {
+          contacts: [
+            { displayName: 'Frequent Contact', primaryEmail: 'freq@contactsx.example', useCount: 7 },
+          ],
+        },
+      }),
+    )
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/contacts?q=freq',
+      headers: { cookie },
+    })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().data.contacts[0]).toMatchObject({
+      name: 'Frequent Contact',
+      email: 'freq@contactsx.example',
+      count: 7,
+    })
+
+    contactsxResponses.push(jsonResponse({ ok: true, data: { updated: 1 } }))
+    const used = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/used',
+      headers: { cookie, origin: 'https://mail.xeroneon.dev' },
+      payload: { email: 'freq@contactsx.example' },
+    })
+    expect(used.statusCode).toBe(200)
+    expect(used.json().data.updated).toBe(1)
+    const lastCall = fetchCalls[fetchCalls.length - 1]!
+    expect(lastCall.url).toBe('https://contacts.xeroneon.dev/api/v1/contacts/touch')
+    expect(JSON.parse(String(lastCall.init?.body))).toEqual({ email: 'freq@contactsx.example' })
+  })
 })

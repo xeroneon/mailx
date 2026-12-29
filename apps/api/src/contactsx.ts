@@ -10,6 +10,7 @@ export type ContactsXQuickAddResult = { name: string; email: string; created: bo
 export type ContactsXClient = {
   searchContacts(query: string, limit: number): Promise<Contact[]>
   quickAdd(input: ContactsXQuickAddInput): Promise<ContactsXQuickAddResult>
+  recordUse(email: string): Promise<{ updated: number }>
 }
 
 type Envelope<T> =
@@ -62,7 +63,7 @@ export function createContactsXClient(opts: {
       const q = query.trim()
       if (!q) return []
       const data = await request<{
-        contacts?: Array<{ displayName?: string; primaryEmail?: string }>
+        contacts?: Array<{ displayName?: string; primaryEmail?: string; useCount?: number }>
       }>(`/api/v1/contacts?q=${encodeURIComponent(q)}&sort=name`)
       const out: Contact[] = []
       const seen = new Set<string>()
@@ -72,7 +73,11 @@ export function createContactsXClient(opts: {
         const key = email.toLowerCase()
         if (seen.has(key)) continue
         seen.add(key)
-        out.push({ name: (item.displayName ?? '').trim(), email, count: 0 })
+        out.push({
+          name: (item.displayName ?? '').trim(),
+          email,
+          count: Math.max(0, Math.floor(Number(item.useCount ?? 0) || 0)),
+        })
         if (out.length >= limit) break
       }
       return out
@@ -98,6 +103,14 @@ export function createContactsXClient(opts: {
         email,
         created: Boolean(data.created),
       }
+    },
+
+    async recordUse(email) {
+      const data = await request<{ updated?: number }>('/api/v1/contacts/touch', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      })
+      return { updated: Math.max(0, Math.floor(Number(data.updated ?? 0) || 0)) }
     },
   }
 }
