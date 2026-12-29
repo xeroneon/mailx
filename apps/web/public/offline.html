@@ -5,10 +5,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f0efe8" />
     <title>MailX — Offline</title>
+    <script>
+      (function () {
+        try {
+          var p = localStorage.getItem('mx-theme')
+          if (p !== 'light' && p !== 'dark' && p !== 'system') p = 'system'
+          var d = p === 'dark' || (p === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.dataset.theme = d ? 'dark' : 'light'
+          document.documentElement.style.colorScheme = d ? 'dark' : 'light'
+          var m = document.querySelector('meta[name="theme-color"]')
+          if (m) m.setAttribute('content', d ? '#11120e' : '#f0efe8')
+        } catch (e) {}
+      })()
+    </script>
     <style>
       :root {
         color-scheme: light;
+        --paper: #f0efe8;
+        --ink: #0a0b09;
+        --muted: rgba(10, 11, 9, 0.68);
+        --card-border: rgba(255, 255, 255, 0.85);
+        --card-bg: linear-gradient(145deg, rgba(251, 250, 244, 0.95), rgba(251, 250, 244, 0.82));
+        --card-shadow: 0 34px 70px rgba(10, 11, 9, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        --btn-bg: #0a0b09;
+        --btn-fg: #c8ff14;
         font-family: 'Archivo', 'Helvetica Neue', Arial, ui-sans-serif, system-ui, sans-serif;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --paper: #11120e;
+        --ink: #f2f0e7;
+        --muted: rgba(242, 240, 231, 0.78);
+        --card-border: rgba(242, 240, 231, 0.18);
+        --card-bg: linear-gradient(145deg, rgba(27, 30, 23, 0.94), rgba(19, 21, 16, 0.88));
+        --card-shadow: 0 34px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(242, 240, 231, 0.08);
+        --btn-bg: #c8ff14;
+        --btn-fg: #0a0b09;
       }
       body {
         margin: 0;
@@ -16,8 +48,8 @@
         display: grid;
         place-items: center;
         padding: 24px;
-        background: #f0efe8;
-        color: #0a0b09;
+        background: var(--paper);
+        color: var(--ink);
         box-sizing: border-box;
         position: relative;
         overflow: hidden;
@@ -37,12 +69,14 @@
         z-index: 1;
         width: min(420px, 100%);
         padding: 28px 26px 24px;
-        border: 1px solid rgba(255, 255, 255, 0.85);
+        border: 1px solid var(--card-border);
         border-radius: 22px;
-        background: linear-gradient(145deg, rgba(251, 250, 244, 0.95), rgba(251, 250, 244, 0.82));
-        box-shadow: 0 34px 70px rgba(10, 11, 9, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        background: var(--card-bg);
+        box-shadow: var(--card-shadow);
         text-align: center;
         backdrop-filter: blur(18px);
+        color: var(--ink);
+        box-sizing: border-box;
       }
       .icon {
         width: 60px;
@@ -62,7 +96,7 @@
       }
       p {
         margin: 0 0 18px;
-        color: rgba(10, 11, 9, 0.68);
+        color: var(--muted);
         font-family: 'PlexMono', ui-monospace, monospace;
         font-size: 10px;
         line-height: 1.65;
@@ -72,10 +106,10 @@
       button {
         height: 40px;
         padding: 0 18px;
-        border: 1px solid #0a0b09;
+        border: 1px solid var(--btn-bg);
         border-radius: 0;
-        background: #0a0b09;
-        color: #c8ff14;
+        background: var(--btn-bg);
+        color: var(--btn-fg);
         font-family: 'PlexMono', ui-monospace, monospace;
         font-size: 10px;
         font-weight: 600;

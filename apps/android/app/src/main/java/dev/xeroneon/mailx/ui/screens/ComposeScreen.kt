@@ -59,10 +59,7 @@ import dev.xeroneon.mailx.ui.theme.LocalMx
 import dev.xeroneon.mailx.ui.theme.MxCut
 import dev.xeroneon.mailx.ui.theme.MxCutSmall
 import dev.xeroneon.mailx.ui.theme.MxDisplay
-import dev.xeroneon.mailx.ui.theme.MxInk
-import dev.xeroneon.mailx.ui.theme.MxLime
 import dev.xeroneon.mailx.ui.theme.MxMono
-import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 /** Compose / reply / forward over the MailX server (SMTP + Sent append). */
 @Composable
@@ -135,14 +132,14 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                     modifier = Modifier
                         .size(40.dp)
                         .clip(MxCutSmall)
-                        .background(MxPaperHi)
-                        .border(1.dp, MxInk, MxCutSmall)
+                        .background(colors.surface)
+                        .border(1.dp, colors.borderStrong, MxCutSmall)
                         .clickable(enabled = !busy) {
                             controller.dismissComposerAsync(initial, currentDraft())
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = MxInk, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = colors.text, modifier = Modifier.size(19.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -166,14 +163,14 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                     Box(
                         modifier = Modifier
                             .clip(MxCutSmall)
-                            .background(MxPaperHi)
-                            .border(1.dp, MxInk, MxCutSmall)
+                            .background(colors.surface)
+                            .border(1.dp, colors.borderStrong, MxCutSmall)
                             .clickable(enabled = !busy) { templatePickerOpen = true }
                             .padding(horizontal = 11.dp, vertical = 9.dp),
                     ) {
                         Text(
                             "TEMPLATES",
-                            color = MxInk,
+                            color = colors.text,
                             fontFamily = MxMono,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -185,7 +182,7 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                 Box(
                     modifier = Modifier
                         .clip(MxCutSmall)
-                        .background(if (busy) MxInk.copy(alpha = 0.5f) else MxInk)
+                        .background(if (busy) colors.accent.copy(alpha = 0.5f) else colors.accent)
                         .clickable(enabled = !busy) {
                             controller.sendAsync(currentDraft())
                         }
@@ -196,13 +193,13 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
                                 strokeWidth = 2.dp,
-                                color = MxLime,
+                                color = colors.onAccent,
                             )
                             Spacer(Modifier.width(7.dp))
                         }
                         Text(
                             if (controller.sending) "SENDING…" else "SEND",
-                            color = MxLime,
+                            color = colors.onAccent,
                             fontFamily = MxMono,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -212,12 +209,12 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                 }
             }
 
-            Box(Modifier.fillMaxWidth().height(1.5.dp).background(MxInk))
+            Box(Modifier.fillMaxWidth().height(1.5.dp).background(colors.borderStrong))
 
             if (templatePickerOpen) {
                 AlertDialog(
                     onDismissRequest = { templatePickerOpen = false },
-                    containerColor = MxPaperHi,
+                    containerColor = colors.surface,
                     shape = MxCut,
                     title = { Text("Insert template", color = colors.text, fontWeight = FontWeight.SemiBold) },
                     text = {
@@ -260,8 +257,8 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(MxCutSmall)
-                                .background(MxPaperHi)
-                                .border(1.dp, MxInk, MxCutSmall)
+                                .background(colors.surface)
+                                .border(1.dp, colors.borderStrong, MxCutSmall)
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -299,14 +296,14 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                         Box(
                             modifier = Modifier
                                 .clip(MxCutSmall)
-                                .background(MxPaperHi)
-                                .border(1.dp, MxInk, MxCutSmall)
+                                .background(colors.surface)
+                                .border(1.dp, colors.borderStrong, MxCutSmall)
                                 .clickable(enabled = !busy) { attachmentPicker.launch(arrayOf("*/*")) }
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
                         ) {
                             Text(
                                 if (controller.composerUploading) "UPLOADING…" else "+ ATTACH FILE",
-                                color = MxInk,
+                                color = colors.text,
                                 fontFamily = MxMono,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -326,8 +323,8 @@ fun ComposeScreen(controller: MailXController, initial: ComposeDraft) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
-                        .background(MxPaperHi)
-                        .border(1.5.dp, MxInk, cardShape),
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.borderStrong, cardShape),
                 ) {
                     ComposeLine(
                         label = "To",
@@ -459,8 +456,8 @@ private fun ContactSuggestions(
             .fillMaxWidth()
             .padding(horizontal = 14.dp)
             .clip(MxCutSmall)
-            .background(MxPaperHi)
-            .border(1.dp, MxInk, MxCutSmall),
+            .background(colors.surface)
+            .border(1.dp, colors.borderStrong, MxCutSmall),
     ) {
         controller.contactSuggestions.forEachIndexed { index, contact ->
             Column(

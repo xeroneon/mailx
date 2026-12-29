@@ -2584,3 +2584,78 @@ button.mx-folder,
     animation: none;
   }
 }
+
+/* ── Theme switch (System / Paper / Carbon) ─────────────────────────────── */
+
+.mx-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 34px;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--mx-border-strong);
+  border-radius: 0;
+  background: var(--mx-input-bg);
+}
+
+.mx-theme-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mx-text-muted);
+  font-family: var(--mx-mono);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--mx-fast) var(--mx-ease),
+    color var(--mx-fast) var(--mx-ease);
+}
+
+.mx-theme-seg svg {
+  flex: none;
+  color: currentColor;
+}
+
+.mx-theme-seg:hover {
+  color: var(--mx-ink);
+}
+
+.mx-theme-seg.is-active,
+.mx-theme-seg.is-active:hover {
+  background: var(--mx-ink);
+  color: var(--mx-paper-hi);
+}
+
+.mx-auth-theme {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 5;
+}
+
+.mx-settings-form > .mx-appearance-section:first-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+@media (max-width: 1240px) {
+  .mx-theme-seg {
+    padding: 0 7px;
+  }
+
+  .mx-theme-seg .mx-theme-seg-label {
+    display: none;
+  }
+}

@@ -1,8 +1,10 @@
 package dev.xeroneon.mailx.ui.theme
 
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -67,11 +69,7 @@ data class MxColors(
     val inputBg: Color,
 )
 
-/**
- * MailX is fixed to Paper Signal (warm paper, carbon ink, acid-lime seal) on
- * Android, matching the web app. Kept in both slots so legacy call sites that
- * read MxDark/MxLight still resolve to the same palette.
- */
+/** Paper Signal: Paper (light) — warm paper stock, carbon ink, acid-lime seal. */
 val PaperSignal = MxColors(
     dark = false,
     bg = MxPaper,
@@ -93,7 +91,29 @@ val PaperSignal = MxColors(
     inputBg = MxPaperHi,
 )
 
-val MxDark = PaperSignal
+/** Paper Signal: Carbon (dark) — warm carbon field/sheets, paper ink, inverted lime slabs. */
+val CarbonSignal = MxColors(
+    dark = true,
+    bg = Color(0xFF11120E),
+    surface = Color(0xFF1A1C16),
+    surfaceRaised = Color(0xFF20231B),
+    surfaceHover = Color(0xFF22251C),
+    border = Color(0x29F2F0E7),
+    borderStrong = Color(0x57F2F0E7),
+    text = Color(0xFFF2F0E7),
+    textMuted = Color(0xC7F2F0E7),
+    textSubtle = Color(0xA3F2F0E7),
+    accent = MxLime,
+    accentStrong = MxLime,
+    accentSoft = MxLime,
+    onAccent = MxInk,
+    danger = Color(0xFFFF8A7D),
+    dangerSoft = Color(0x29FF6A3D),
+    success = Color(0xFFB9F06A),
+    inputBg = Color(0xFF191B15),
+)
+
+val MxDark = CarbonSignal
 val MxLight = PaperSignal
 
 val LocalMx = staticCompositionLocalOf { PaperSignal }
@@ -108,16 +128,33 @@ private val MxTypography = Typography(
 
 @Composable
 fun MailXTheme(theme: String = "system", content: @Composable () -> Unit) {
-    val colors = PaperSignal
-    val scheme = lightColorScheme(
-        primary = colors.accent,
-        onPrimary = colors.onAccent,
-        background = colors.bg,
-        onBackground = colors.text,
-        surface = colors.surface,
-        onSurface = colors.text,
-        error = colors.danger,
-    )
+    val dark = when (theme) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val colors = if (dark) CarbonSignal else PaperSignal
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
+            background = colors.bg,
+            onBackground = colors.text,
+            surface = colors.surface,
+            onSurface = colors.text,
+            error = colors.danger,
+        )
+    } else {
+        lightColorScheme(
+            primary = colors.accent,
+            onPrimary = colors.onAccent,
+            background = colors.bg,
+            onBackground = colors.text,
+            surface = colors.surface,
+            onSurface = colors.text,
+            error = colors.danger,
+        )
+    }
     CompositionLocalProvider(
         LocalMx provides colors,
         androidx.compose.material3.LocalTextStyle provides TextStyle(

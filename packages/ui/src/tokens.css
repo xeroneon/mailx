@@ -112,3 +112,77 @@
   --mx-font-num: 'Anton', Impact, sans-serif;
   --mx-mono: 'PlexMono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
+/* ── Paper Signal — Carbon (dark) ────────────────────────────────────────
+ * Night shift of Paper Signal: warm carbon field, carbon sheets, warm paper
+ * ink, full-strength acid-lime signal (the corner wedge stays lime) and
+ * inverted lime slabs for active/primary actions. Applied via
+ * <html data-theme="dark"> (resolved from System / Paper / Carbon preference
+ * in apps/web/src/lib/theme.ts).
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --mx-paper: #11120e;
+  --mx-paper-hi: #1a1c16;
+  --mx-ink: #f2f0e7;
+  --mx-ink-soft: #d9d6ca;
+  --mx-lime: #c8ff14;
+  --mx-lime-deep: #a9dc00;
+  --mx-alert: #ff6a3d;
+
+  --mx-neutral-0: #ffffff;
+  --mx-neutral-50: #f5f3ea;
+  --mx-neutral-100: #e6e3d9;
+  --mx-neutral-200: #cbc8bd;
+  --mx-neutral-300: #a5a296;
+  --mx-neutral-400: #7f7d74;
+  --mx-neutral-500: #5f5e57;
+  --mx-neutral-600: #46463f;
+  --mx-neutral-700: #33352d;
+  --mx-neutral-800: #24261f;
+  --mx-neutral-900: #1a1c16;
+  --mx-neutral-950: #11120e;
+
+  --mx-bg: var(--mx-paper);
+  --mx-bg-elevated: #161812;
+  --mx-bg-glow: rgba(200, 255, 20, 0.16);
+  --mx-bg-glow-2: rgba(200, 255, 20, 0.08);
+  --mx-surface: #1a1c16;
+  --mx-surface-raised: #20231b;
+  --mx-surface-hover: #22251c;
+  --mx-surface-active: #2a2d23;
+  --mx-sidebar-bg: transparent;
+  --mx-topbar-bg: rgba(17, 18, 14, 0.95);
+  --mx-overlay: rgba(0, 0, 0, 0.62);
+  --mx-card-bg: #1a1c16;
+  --mx-card-bg-strong: #1a1c16;
+  --mx-input-bg: #191b15;
+  --mx-border: rgba(242, 240, 231, 0.16);
+  --mx-border-strong: rgba(242, 240, 231, 0.34);
+  --mx-border-focus: var(--mx-lime);
+
+  --mx-text: var(--mx-ink);
+  --mx-text-muted: rgba(242, 240, 231, 0.78);
+  --mx-text-subtle: rgba(242, 240, 231, 0.64);
+  --mx-text-on-accent: #0a0b09;
+
+  --mx-accent: #c8ff14;
+  --mx-accent-hover: #dcff5e;
+  --mx-accent-strong: #c8ff14;
+  --mx-accent-soft: rgba(200, 255, 20, 0.16);
+  --mx-accent-soft-hover: rgba(200, 255, 20, 0.26);
+  --mx-accent-gradient: #c8ff14;
+  --mx-danger: #ff8a7d;
+  --mx-danger-soft: rgba(255, 106, 61, 0.16);
+  --mx-danger-border: rgba(255, 106, 61, 0.55);
+  --mx-success: #b9f06a;
+  --mx-success-soft: rgba(200, 255, 20, 0.14);
+  --mx-warning: #ffc857;
+  --mx-focus: var(--mx-lime);
+
+  --mx-shadow-sm: 2px 2px 0 rgba(0, 0, 0, 0.45);
+  --mx-shadow-md: 3px 3px 0 rgba(0, 0, 0, 0.55);
+  --mx-shadow-lg: 0 18px 34px rgba(0, 0, 0, 0.6);
+  --mx-ring: 0 0 0 2px var(--mx-lime), 0 0 0 3px #0a0b09;
+}

@@ -1,0 +1,750 @@
+/*
+ * MailX — Paper Signal: Carbon (dark)
+ *
+ * Loaded after tokens.css and paper-signal.css. Warm carbon field, carbon
+ * sheets, warm-paper ink, full-strength acid-lime corner wedge (never dimmed)
+ * and inverted lime slabs for primary / active actions. Opaque carbon plates
+ * sit behind controls that overlap the bright lime wedge.
+ */
+
+:root[data-theme='dark'] {
+  --d-rule: rgba(242, 240, 231, 0.32);
+  --d-line: rgba(242, 240, 231, 0.16);
+  --d-line-mid: rgba(242, 240, 231, 0.22);
+  --d-line-strong: rgba(242, 240, 231, 0.34);
+  --d-border-strong: rgba(242, 240, 231, 0.34);
+  --d-wash: rgba(242, 240, 231, 0.07);
+  --d-card: #1a1c16;
+  --d-card-hover: #22251c;
+  --d-plate: #181a14;
+  --d-input: #191b15;
+  --d-glass: linear-gradient(145deg, rgba(27, 30, 23, 0.94), rgba(19, 21, 16, 0.88));
+  --d-glass-border: rgba(242, 240, 231, 0.18);
+  --d-shadow-soft: 3px 3px 0 rgba(0, 0, 0, 0.4);
+  --d-shadow: 3px 3px 0 rgba(0, 0, 0, 0.5);
+  --d-shadow-hover: 5px 5px 0 rgba(0, 0, 0, 0.62);
+  --d-ink: #0a0b09;
+  --d-lime: #c8ff14;
+  --d-lime-hover: #dcff5e;
+  --d-text: #f2f0e7;
+  --d-muted: rgba(242, 240, 231, 0.78);
+  --d-subtle: rgba(242, 240, 231, 0.64);
+  --d-select: #262a18;
+}
+
+/* ── Canvas / grain / selection ─────────────────────────────────────────── */
+
+:root[data-theme='dark'] body::after {
+  mix-blend-mode: soft-light;
+  opacity: 0.32;
+}
+
+:root[data-theme='dark'] ::selection {
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] body::before {
+  /* Keep the full-strength acid-lime wedge in dark mode. */
+  background: var(--d-lime);
+}
+
+:root[data-theme='dark'] :focus-visible {
+  outline-color: var(--d-lime);
+}
+
+/* ── Topbar ─────────────────────────────────────────────────────────────── */
+
+:root[data-theme='dark'] .mx-topbar {
+  border-bottom-color: var(--d-rule);
+  background: rgba(17, 18, 14, 0.9);
+}
+
+:root[data-theme='dark'] .mx-topbar-brand img {
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='dark'] .mx-wordmark,
+:root[data-theme='dark'] .mx-topbar-search svg,
+:root[data-theme='dark'] .mx-topbar-search .mx-input,
+:root[data-theme='dark'] .mx-sync-chip {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-topbar-search .mx-input::placeholder {
+  color: rgba(242, 240, 231, 0.5);
+}
+
+:root[data-theme='dark'] .mx-topbar-search .mx-search-clear {
+  border-color: var(--d-border-strong);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-topbar-search .mx-search-clear:hover {
+  background: var(--d-lime);
+  border-color: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-search-kbd {
+  border-color: var(--d-line-strong);
+  background: var(--d-plate);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-topbar-compose {
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-topbar-compose span {
+  background: var(--d-ink);
+  color: var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-topbar-compose:hover:not(:disabled) {
+  background: var(--d-lime-hover);
+  color: var(--d-ink);
+  box-shadow: 0 6px 0 var(--d-ink), 0 0 0 1.5px var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-topbar-avatar {
+  border-color: var(--d-line-strong);
+  background: var(--d-plate);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-theme-toggle {
+  border-color: var(--d-line-strong);
+  background: var(--d-plate);
+}
+
+:root[data-theme='dark'] .mx-theme-seg {
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-theme-seg:hover {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-theme-seg.is-active,
+:root[data-theme='dark'] .mx-theme-seg.is-active:hover {
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+/* ── Sidebar ────────────────────────────────────────────────────────────── */
+
+:root[data-theme='dark'] .mx-folders-label {
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-folders-label::after {
+  color: rgba(242, 240, 231, 0.42);
+}
+
+:root[data-theme='dark'] .mx-folder {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-folder em {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-folder:hover {
+  background: var(--d-wash);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-folder.is-active {
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-folder.is-active::before {
+  background: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-folder.is-active svg,
+:root[data-theme='dark'] .mx-folder.is-active em {
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-unread {
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-folder em.mx-unread {
+  border-radius: 0;
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-folder.is-active em.mx-unread {
+  background: var(--d-ink);
+  color: var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-new-folder-toggle,
+:root[data-theme='dark'] .mx-mail .mx-add-account-btn {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-new-folder-toggle:hover,
+:root[data-theme='dark'] .mx-mail .mx-add-account-btn:hover {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-mail .mx-account-select {
+  border-color: var(--d-line-strong);
+  background: var(--d-plate);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-syncrow {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-sync-btn {
+  border-color: var(--d-line-strong);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-sync-btn:hover:not(:disabled) {
+  background: var(--d-lime);
+  border-color: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-mail .mx-sidebar-footer .mx-btn {
+  border-color: var(--d-line-strong);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-mail .mx-sidebar-footer .mx-btn:hover:not(:disabled) {
+  background: var(--d-lime);
+  border-color: var(--d-lime);
+  color: var(--d-ink);
+}
+
+/* Keep the sidebar account block as an ink plate in both themes. */
+:root[data-theme='dark'] .mx-mail .mx-account {
+  --mx-ink: #0a0b09;
+  --mx-paper-hi: #f2f0e7;
+  --mx-paper: #11120e;
+  background: #0a0b09;
+  color: #f2f0e7;
+}
+
+/* ── List pane: ink die-cut slab stays an ink slab ─────────────────────── */
+
+:root[data-theme='dark'] .mx-listpane {
+  --mx-ink: #0a0b09;
+  --mx-paper: #f0efe8;
+  --mx-paper-hi: #fbfaf4;
+  background: #14160f;
+  color: #fbfaf4;
+  filter: drop-shadow(0 20px 26px rgba(0, 0, 0, 0.55));
+}
+
+/* Selected mail in Carbon: lime rail + lime wash instead of a cream card. */
+:root[data-theme='dark'] .mx-listpane .mx-msg.is-selected {
+  background: var(--d-select);
+  color: var(--d-text);
+  box-shadow: inset 4px 0 0 var(--d-lime), 4px 4px 0 rgba(200, 255, 20, 0.28);
+}
+
+:root[data-theme='dark'] .mx-listpane .mx-msg.is-selected .mx-msg-from {
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-listpane .mx-msg.is-selected .mx-msg-subject {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-listpane .mx-msg.is-selected .mx-msg-date,
+:root[data-theme='dark'] .mx-listpane .mx-msg.is-selected .mx-msg-snippet {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-listpane .mx-msg.is-selected .mx-dot {
+  background: var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-listpane .mx-msg.is-selected .mx-clip::before {
+  border-color: var(--d-border-strong);
+  color: var(--d-text);
+}
+
+/* ── Reader: carbon sheet ──────────────────────────────────────────────── */
+
+:root[data-theme='dark'] .mx-reader {
+  background: var(--d-card);
+  color: var(--d-text);
+  box-shadow: 0 30px 54px rgba(0, 0, 0, 0.55), 0 2px 0 rgba(0, 0, 0, 0.45);
+  scrollbar-color: rgba(242, 240, 231, 0.32) transparent;
+}
+
+:root[data-theme='dark'] .mx-reader::before {
+  background: var(--d-ink);
+  color: var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-reader-empty {
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-reader-empty img {
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='dark'] .mx-reader-empty p {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-reader-meta {
+  border-bottom-color: var(--d-line-strong);
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-reader-meta > div:first-child {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-reader-meta > div:first-child::before {
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-meta-mail,
+:root[data-theme='dark'] .mx-meta-line {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-reader-head h2 {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-back {
+  border-color: var(--d-line-strong);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-reader-actions .mx-btn,
+:root[data-theme='dark'] .mx-reader-actions select.mx-btn {
+  border-color: var(--d-line-strong);
+  background: transparent;
+  color: var(--d-text);
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] .mx-reader-actions .mx-btn:hover:not(:disabled) {
+  background: var(--d-lime);
+  border-color: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-reader-actions .mx-btn-reply {
+  background: var(--d-lime);
+  border-color: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-reader-actions .mx-btn-reply:hover:not(:disabled) {
+  background: var(--d-lime-hover);
+  border-color: var(--d-lime-hover);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-snooze-at {
+  border-color: var(--d-line-strong);
+  background: var(--d-input);
+  color: var(--d-text);
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] .mx-threadbar {
+  border-color: var(--d-line-strong);
+  background: rgba(242, 240, 231, 0.05);
+}
+
+:root[data-theme='dark'] .mx-thread-count {
+  background: var(--d-ink);
+  color: var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-thread-item {
+  border-bottom-color: var(--d-line);
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-thread-item:hover {
+  background: var(--d-wash);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-thread-item.is-current {
+  border-color: var(--d-lime);
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-attach {
+  border-color: var(--d-line-strong);
+  background: var(--d-plate);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-attach:hover {
+  border-color: var(--d-lime);
+  background: rgba(200, 255, 20, 0.18);
+}
+
+:root[data-theme='dark'] .mx-attach-ic {
+  background: var(--d-ink);
+  color: var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-attach-size {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-attach-open {
+  border-color: var(--d-ink);
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-attach:hover .mx-attach-open {
+  background: var(--d-ink);
+  color: var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-body {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-body a {
+  color: var(--d-lime);
+}
+
+:root[data-theme='dark'] .mx-body blockquote {
+  border-left-color: var(--d-lime);
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-body pre {
+  background: var(--d-plate);
+}
+
+:root[data-theme='dark'] .mx-reader-note {
+  color: var(--d-subtle);
+}
+
+/* ── Glass lens: subtler highlight on carbon ───────────────────────────── */
+
+:root[data-theme='dark'] .mx-lens {
+  background: linear-gradient(
+    140deg,
+    rgba(242, 240, 231, 0.14),
+    rgba(242, 240, 231, 0.04) 46%,
+    rgba(242, 240, 231, 0.1)
+  );
+  border-color: rgba(242, 240, 231, 0.28);
+  box-shadow:
+    0 22px 44px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(242, 240, 231, 0.25),
+    inset 0 -14px 24px rgba(0, 0, 0, 0.25);
+}
+
+:root[data-theme='dark'] .mx-lens::before,
+:root[data-theme='dark'] .mx-lens::after {
+  background: rgba(242, 240, 231, 0.35);
+}
+
+:root[data-theme='dark'] .mx-lens-ring {
+  border-color: rgba(242, 240, 231, 0.35);
+}
+
+:root[data-theme='dark'] .mx-lens b {
+  border-color: var(--d-ink);
+  background: var(--d-lime);
+  color: var(--d-ink);
+  box-shadow: 2px 2px 0 var(--d-ink);
+}
+
+/* ── Auth, splash, empty states ────────────────────────────────────────── */
+
+:root[data-theme='dark'] .mx-auth-card,
+:root[data-theme='dark'] .mx-empty-card {
+  border-color: var(--d-glass-border);
+  background: var(--d-glass);
+  box-shadow:
+    0 34px 70px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(242, 240, 231, 0.08);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-auth-card::before {
+  mix-blend-mode: soft-light;
+  opacity: 0.32;
+}
+
+:root[data-theme='dark'] .mx-auth-brand img {
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='dark'] .mx-auth-title {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-auth-sub,
+:root[data-theme='dark'] .mx-auth-hint,
+:root[data-theme='dark'] .mx-splash {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-auth-switch {
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-splash img,
+:root[data-theme='dark'] .mx-empty-card img {
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='dark'] .mx-empty-card p {
+  color: var(--d-muted);
+}
+
+/* ── Shared controls ───────────────────────────────────────────────────── */
+
+:root[data-theme='dark'] .mx-btn-primary {
+  background: var(--d-lime);
+  border-color: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-btn-primary:hover:not(:disabled) {
+  background: var(--d-lime-hover);
+  border-color: var(--d-lime-hover);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-btn-ghost {
+  border-color: var(--d-line-strong);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-btn-ghost:hover:not(:disabled) {
+  background: var(--d-lime);
+  border-color: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-link {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-input {
+  border-color: var(--d-line-strong);
+  background: var(--d-input);
+  color: var(--d-text);
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] .mx-input::placeholder {
+  color: rgba(242, 240, 231, 0.52);
+}
+
+:root[data-theme='dark'] .mx-input:focus {
+  border-color: var(--d-lime);
+  box-shadow: 0 0 0 2px rgba(200, 255, 20, 0.22);
+}
+
+:root[data-theme='dark'] .mx-field {
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-eye {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-pill,
+:root[data-theme='dark'] .mx-offline-banner {
+  border-bottom-color: var(--d-ink);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-offline-banner {
+  background: var(--d-lime);
+}
+
+/* ── Modals: frosted carbon glass ──────────────────────────────────────── */
+
+:root[data-theme='dark'] .mx-modal-backdrop {
+  background: rgba(0, 0, 0, 0.64);
+}
+
+:root[data-theme='dark'] .mx-composer,
+:root[data-theme='dark'] .mx-settings-card,
+:root[data-theme='dark'] .mx-notify-card {
+  border-color: var(--d-glass-border);
+  background: linear-gradient(145deg, rgba(27, 30, 23, 0.97), rgba(19, 21, 16, 0.92));
+  box-shadow:
+    0 34px 80px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(242, 240, 231, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-composer-head {
+  border-bottom-color: var(--d-line);
+}
+
+:root[data-theme='dark'] .mx-composer-close {
+  border-color: var(--d-line-strong);
+  background: var(--d-plate);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-composer-close:hover {
+  border-color: var(--d-lime);
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-composer-form .mx-field > .mx-input,
+:root[data-theme='dark'] .mx-composer-form .mx-contact-field .mx-input {
+  background: var(--d-input);
+}
+
+:root[data-theme='dark'] .mx-composer-form .mx-input::placeholder,
+:root[data-theme='dark'] .mx-composer-form textarea::placeholder {
+  color: rgba(242, 240, 231, 0.52);
+}
+
+:root[data-theme='dark'] .mx-composer-autosave-hint {
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-composer-schedule {
+  border-top-color: var(--d-line);
+}
+
+:root[data-theme='dark'] .mx-composer-actions .mx-btn-primary {
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-composer-actions .mx-btn-primary:hover:not(:disabled) {
+  background: var(--d-lime-hover);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-attach-label,
+:root[data-theme='dark'] .mx-attach-chip {
+  border-color: var(--d-line-strong);
+  background: var(--d-plate);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-attach-label:hover {
+  border-color: var(--d-lime);
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-attach-hint {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-rich-toolbar button,
+:root[data-theme='dark'] .mx-inline-img-btn {
+  border-color: var(--d-line-strong);
+  background: var(--d-plate);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-rich-toolbar button:hover {
+  border-color: var(--d-lime);
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-rich-editor {
+  border-color: var(--d-line-strong);
+  background: var(--d-input);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-composer-schedule label {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-contact-suggestions {
+  border-color: var(--d-line-strong);
+  background: var(--d-card);
+  box-shadow: var(--d-shadow);
+}
+
+:root[data-theme='dark'] .mx-contact-suggestion {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-contact-suggestion:hover,
+:root[data-theme='dark'] .mx-contact-suggestion:focus-visible {
+  background: var(--d-lime);
+  color: var(--d-ink);
+}
+
+:root[data-theme='dark'] .mx-contact-suggestion small {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-contact-suggestion:hover small,
+:root[data-theme='dark'] .mx-contact-suggestion:focus-visible small {
+  color: rgba(10, 11, 9, 0.68);
+}
+
+:root[data-theme='dark'] .mx-settings-section {
+  border-top-color: var(--d-line);
+}
+
+:root[data-theme='dark'] .mx-settings-section h3 {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-settings-list li {
+  border-color: var(--d-line);
+  background: var(--d-plate);
+}
+
+:root[data-theme='dark'] .mx-settings-list strong {
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-settings-list small {
+  color: var(--d-subtle);
+}
+
+:root[data-theme='dark'] .mx-token-reveal,
+:root[data-theme='dark'] .mx-security-block,
+:root[data-theme='dark'] .mx-recovery-codes {
+  background: var(--d-plate);
+  color: var(--d-text);
+}
+
+:root[data-theme='dark'] .mx-notify-note {
+  color: var(--d-muted);
+}
+
+:root[data-theme='dark'] .mx-check input {
+  accent-color: var(--d-lime);
+}
+
+/* Menu / native select options keep dark backgrounds. */
+:root[data-theme='dark'] .mx-mail .mx-folder-select select,
+:root[data-theme='dark'] .mx-mail .mx-account-select {
+  color-scheme: dark;
+}

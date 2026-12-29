@@ -53,8 +53,6 @@ import dev.xeroneon.mailx.ui.theme.MxDisplay
 import dev.xeroneon.mailx.ui.theme.MxInk
 import dev.xeroneon.mailx.ui.theme.MxLime
 import dev.xeroneon.mailx.ui.theme.MxMono
-import dev.xeroneon.mailx.ui.theme.MxPaper
-import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 /**
  * Native Android settings screen: account info, UnifiedPush notification state
@@ -127,7 +125,7 @@ fun SettingsScreen(controller: MailXController) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to mail",
-                    tint = MxInk,
+                    tint = colors.text,
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -158,7 +156,7 @@ fun SettingsScreen(controller: MailXController) {
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.5.dp).background(MxInk))
+        Box(Modifier.fillMaxWidth().height(1.5.dp).background(colors.borderStrong))
 
         Column(
             modifier = Modifier
@@ -249,6 +247,37 @@ fun SettingsScreen(controller: MailXController) {
 
             SettingsCard(title = "Appearance & signature") {
                 Text(
+                    "APPEARANCE",
+                    color = colors.textSubtle,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                )
+                Text(
+                    "System follows this device's light/dark mode. Paper is light; Carbon is dark.",
+                    color = colors.textSubtle,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "system" to "System",
+                        "light" to "Paper",
+                        "dark" to "Carbon",
+                    ).forEach { (value, label) ->
+                        SettingsPill(
+                            label = label,
+                            primary = themeChoice == value,
+                            enabled = !controller.settingsLoading,
+                            onClick = {
+                                themeChoice = value
+                                controller.previewTheme(value)
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
                     "EMAIL SIGNATURE",
                     color = colors.textSubtle,
                     fontSize = 10.sp,
@@ -268,11 +297,11 @@ fun SettingsScreen(controller: MailXController) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(MxCutSmall)
-                        .background(MxPaperHi)
-                        .border(1.dp, MxInk, MxCutSmall)
+                        .background(colors.surface)
+                        .border(1.dp, colors.borderStrong, MxCutSmall)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     textStyle = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 19.sp),
-                    cursorBrush = SolidColor(colors.accentStrong),
+                    cursorBrush = SolidColor(colors.accent),
                     decorationBox = { inner ->
                         Box {
                             if (signature.isEmpty()) {
@@ -725,12 +754,13 @@ fun SettingsScreen(controller: MailXController) {
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
+    val colors = LocalMx.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MxCut)
-            .background(MxPaperHi)
-            .border(1.5.dp, MxInk, MxCut),
+            .background(colors.surface)
+            .border(1.5.dp, colors.borderStrong, MxCut),
     ) {
         Row(
             modifier = Modifier
@@ -788,8 +818,8 @@ private fun SettingsPill(
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (primary) MxLime else MxPaperHi)
-            .border(1.dp, if (enabled) MxInk else colors.border, shape)
+            .background(if (primary) MxLime else colors.surface)
+            .border(1.dp, if (enabled) colors.borderStrong else colors.border, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
     ) {
@@ -797,7 +827,8 @@ private fun SettingsPill(
             label.uppercase(),
             color = when {
                 !enabled -> colors.textSubtle.copy(alpha = 0.55f)
-                else -> MxInk
+                primary -> MxInk
+                else -> colors.text
             },
             fontFamily = MxMono,
             fontSize = 9.5.sp,
@@ -832,11 +863,11 @@ private fun SettingsInputField(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(MxCutSmall)
-                .background(MxPaperHi)
-                .border(1.dp, MxInk, MxCutSmall)
+                .background(colors.surface)
+                .border(1.dp, colors.borderStrong, MxCutSmall)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             textStyle = TextStyle(color = colors.text, fontSize = 13.sp, lineHeight = 18.sp),
-            cursorBrush = SolidColor(MxInk),
+            cursorBrush = SolidColor(colors.accent),
         )
     }
 }
@@ -862,8 +893,8 @@ private fun QuietField(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(MxCutSmall)
-                .background(MxPaperHi)
-                .border(1.dp, MxInk, MxCutSmall)
+                .background(colors.surface)
+                .border(1.dp, colors.borderStrong, MxCutSmall)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
         ) {
             BasicTextField(
@@ -872,7 +903,7 @@ private fun QuietField(
                 enabled = enabled,
                 singleLine = true,
                 textStyle = TextStyle(color = colors.text, fontSize = 13.sp, fontFamily = MxMono),
-                cursorBrush = SolidColor(MxInk),
+                cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -55,17 +55,18 @@ Signed APK:
   with per-session sign-out, CSP + HSTS + `nosniff`/`DENY` headers, and
   encrypted offsite backups of the MailX database (plus cached attachments)
   with a tested restore.
-- **Settings:** per-user signature, theme (system/dark/light), notifications,
-  API tokens, templates, and export/import of settings + templates as JSON
-  (never includes passwords, sessions or token hashes).
-- **Web app:** TanStack Start + React 19, Orb-style message list, dark/light
-  themes, keyboard shortcuts (`j`/`k` move, `Enter` open, `c` compose, `r`
-  reply, `e` archive, `/` search, `Esc` back), responsive mobile drawer,
-  installable PWA with an offline shell.
+- **Settings:** per-user signature, appearance (System / Paper light / Carbon
+  dark), notifications, API tokens, templates, and export/import of settings +
+  templates as JSON (never includes passwords, sessions or token hashes).
+- **Web app:** TanStack Start + React 19, Paper Signal themes (Paper light,
+  Carbon dark, or System), keyboard shortcuts (`j`/`k` move, `Enter` open, `c`
+  compose, `r` reply, `e` archive, `/` search, `Esc` back), responsive mobile
+  drawer, installable PWA with an offline shell.
 - **Android:** native Kotlin/Compose (`dev.xeroneon.mailx`, minSdk 26) with
   EncryptedSharedPreferences token storage, per-account switching, signatures,
   templates, snooze, contacts autocomplete, API token management, TOTP/recovery
-  code sign-in, UnifiedPush notifications and full Settings/Diagnostics.
+  code sign-in, UnifiedPush notifications, Paper/Carbon System theming and full
+  Settings/Diagnostics.
 
 ## Self-hosting
 
@@ -100,8 +101,8 @@ be revoked individually.
   `POST /api/v1/auth/{signup,login,logout}`, `GET /api/v1/auth/me`. Cookie
   `mx_session` for web (HttpOnly, SameSite=Lax, Origin CSRF check) and
   `Authorization: Bearer mxs_…` device sessions for Android.
-- **`apps/web`** — TanStack Start + React 19 + Router + Query, Linear-ish dark
-  surfaces from `@mailx/ui` `--mx-*` tokens. Sign in, connect Zoho, folder
+- **`apps/web`** — TanStack Start + React 19 + Router + Query, Paper Signal
+  `--mx-*` tokens (Paper light + Carbon dark). Sign in, connect Zoho, folder
   sidebar with unread/total counts, paginated message list, sanitized HTML
   reader with attachments, mark read/unread, mobile folder selector.
 - **`apps/android`** — native Kotlin/Compose client (`dev.xeroneon.mailx`,

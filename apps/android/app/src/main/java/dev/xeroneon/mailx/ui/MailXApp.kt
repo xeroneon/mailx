@@ -1,5 +1,8 @@
 package dev.xeroneon.mailx.ui
 
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,11 +38,29 @@ import dev.xeroneon.mailx.ui.theme.MailXTheme
 @Composable
 fun MailXApp(app: MailXApplication) {
     val controller = remember { MailXController(app) }
-    val theme = controller.userSettings?.theme?.takeIf { it == "dark" || it == "light" }
+    val theme = controller.themePreview
+        ?: controller.userSettings?.theme?.takeIf { it == "dark" || it == "light" }
         ?: controller.themePreference
     MailXTheme(theme = theme) {
         val colors = LocalMx.current
         val context = LocalContext.current
+        val activity = context as? ComponentActivity
+        SideEffect {
+            if (activity != null) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val statusStyle = if (colors.dark) {
+                    SystemBarStyle.dark(clear)
+                } else {
+                    SystemBarStyle.light(clear, clear)
+                }
+                val navStyle = if (colors.dark) {
+                    SystemBarStyle.dark(clear)
+                } else {
+                    SystemBarStyle.light(clear, clear)
+                }
+                activity.enableEdgeToEdge(statusBarStyle = statusStyle, navigationBarStyle = navStyle)
+            }
+        }
         LaunchedEffect(Unit) { controller.start() }
         LaunchedEffect(controller.boot) {
             if (controller.boot == Boot.SignedIn) {

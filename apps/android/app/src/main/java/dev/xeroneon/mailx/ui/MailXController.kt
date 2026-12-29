@@ -97,6 +97,8 @@ class MailXController(private val app: MailXApplication) {
         private set
     var settingsNotice by mutableStateOf<String?>(null)
         private set
+    var themePreview by mutableStateOf<String?>(null)
+        private set
     var contactSuggestions by mutableStateOf<List<ContactDto>>(emptyList())
         private set
     var templates by mutableStateOf<List<TemplateDto>>(emptyList())
@@ -539,6 +541,7 @@ class MailXController(private val app: MailXApplication) {
         showSettings = true
         pushNotice = null
         settingsNotice = null
+        themePreview = null
         newPlainToken = null
         refreshPushSettingsAsync()
         loadUserSettingsAsync()
@@ -858,6 +861,7 @@ class MailXController(private val app: MailXApplication) {
                     val settings = res.value.settings
                     userSettings = settings
                     app.prefs.saveTheme(settings.theme)
+                    themePreview = null
                     settingsNotice = "Settings saved."
                     delay(3000)
                     if (settingsNotice == "Settings saved.") settingsNotice = null
@@ -931,6 +935,14 @@ class MailXController(private val app: MailXApplication) {
 
     fun closeSettings() {
         showSettings = false
+        themePreview = null
+    }
+
+    fun previewTheme(theme: String) {
+        themePreview = when (theme) {
+            "dark", "light", "system" -> theme
+            else -> "system"
+        }
     }
 
     fun refreshPushSettingsAsync() {

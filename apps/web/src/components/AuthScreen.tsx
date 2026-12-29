@@ -8,6 +8,7 @@ import {
   apiPasskeyLoginVerify,
   apiSignup,
 } from '~/lib/api'
+import { ThemeToggle } from './ThemeToggle'
 
 type Mode = 'login' | 'signup'
 
@@ -106,6 +107,7 @@ export function AuthScreen() {
 
   return (
     <main className="mx-auth">
+      <ThemeToggle className="mx-auth-theme" />
       <div className="mx-auth-card">
         <div className="mx-auth-brand">
           <img src="/favicon.svg" alt="" width={44} height={44} />

@@ -46,7 +46,6 @@ import dev.xeroneon.mailx.ui.theme.MxDisplay
 import dev.xeroneon.mailx.ui.theme.MxInk
 import dev.xeroneon.mailx.ui.theme.MxLime
 import dev.xeroneon.mailx.ui.theme.MxMono
-import dev.xeroneon.mailx.ui.theme.MxPaper
 import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 @Composable
@@ -78,7 +77,7 @@ fun AuthScreen(controller: MailXController) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MxPaper),
+            .background(colors.bg),
     ) {
         Column(
             modifier = Modifier
@@ -94,7 +93,7 @@ fun AuthScreen(controller: MailXController) {
                 Column {
                     Text(
                         "MAILX",
-                        color = MxInk,
+                        color = colors.text,
                         fontFamily = MxDisplay,
                         fontSize = 46.sp,
                         lineHeight = 46.sp,
@@ -143,8 +142,8 @@ fun AuthScreen(controller: MailXController) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MxCut)
-                    .background(MxPaperHi)
-                    .border(1.5.dp, MxInk, MxCut)
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.borderStrong, MxCut)
                     .padding(16.dp),
             ) {
                 Text(

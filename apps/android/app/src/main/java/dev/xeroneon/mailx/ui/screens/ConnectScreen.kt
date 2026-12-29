@@ -48,8 +48,6 @@ import dev.xeroneon.mailx.ui.theme.MxDisplay
 import dev.xeroneon.mailx.ui.theme.MxInk
 import dev.xeroneon.mailx.ui.theme.MxLime
 import dev.xeroneon.mailx.ui.theme.MxMono
-import dev.xeroneon.mailx.ui.theme.MxPaper
-import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 /** One-time Zoho Mail connect: the server verifies IMAP and stores the app password. */
 @Composable
@@ -79,7 +77,7 @@ fun ConnectScreen(controller: MailXController) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MxPaper),
+            .background(colors.bg),
     ) {
         Column(
             modifier = Modifier
@@ -118,8 +116,8 @@ fun ConnectScreen(controller: MailXController) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MxCutSmall)
-                    .background(MxPaperHi)
-                    .border(1.dp, MxInk, MxCutSmall)
+                    .background(colors.surface)
+                    .border(1.dp, colors.borderStrong, MxCutSmall)
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 ConnectTip("01", "Create a Zoho app password under Account → Security → App Passwords.")
@@ -134,8 +132,8 @@ fun ConnectScreen(controller: MailXController) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(MxPaperHi)
-                    .border(1.5.dp, MxInk, cardShape)
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.borderStrong, cardShape)
                     .padding(16.dp),
             ) {
                 Text(

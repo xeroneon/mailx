@@ -44,10 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.mailx.ui.theme.LocalMx
 import dev.xeroneon.mailx.ui.theme.MxCutSmall
-import dev.xeroneon.mailx.ui.theme.MxInk
-import dev.xeroneon.mailx.ui.theme.MxLime
 import dev.xeroneon.mailx.ui.theme.MxMono
-import dev.xeroneon.mailx.ui.theme.MxPaperHi
 
 /**
  * The MailX mark drawn from the same 108-unit geometry as
@@ -161,13 +158,13 @@ fun MxAvatar(label: String, size: Dp = 40.dp, highlighted: Boolean = false) {
         modifier = Modifier
             .size(size)
             .clip(MxCutSmall)
-            .background(if (highlighted) MxInk else MxPaperHi)
-            .border(1.dp, MxInk, MxCutSmall),
+            .background(if (highlighted) colors.accent else colors.surface)
+            .border(1.dp, if (highlighted) colors.accent else colors.borderStrong, MxCutSmall),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label.uppercase(),
-            color = if (highlighted) MxLime else colors.text,
+            color = if (highlighted) colors.onAccent else colors.text,
             fontFamily = MxMono,
             fontSize = (size.value * 0.32f).sp,
             fontWeight = FontWeight.Bold,
@@ -237,12 +234,12 @@ fun MxTextField(
             focusedContainerColor = colors.inputBg,
             unfocusedContainerColor = colors.inputBg,
             disabledContainerColor = colors.inputBg,
-            cursorColor = MxInk,
-            focusedBorderColor = MxInk,
+            cursorColor = colors.accent,
+            focusedBorderColor = colors.accent,
             unfocusedBorderColor = colors.borderStrong,
             disabledBorderColor = colors.border,
             errorBorderColor = colors.danger,
-            focusedLabelColor = MxInk,
+            focusedLabelColor = colors.accent,
             unfocusedLabelColor = colors.textSubtle,
             disabledLabelColor = colors.textSubtle,
             errorLabelColor = colors.danger,
@@ -268,10 +265,10 @@ fun PillButton(
             .height(52.dp),
         shape = MxCutSmall,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MxInk,
-            contentColor = MxLime,
-            disabledContainerColor = MxInk.copy(alpha = 0.5f),
-            disabledContentColor = MxLime.copy(alpha = 0.65f),
+            containerColor = colors.accent,
+            contentColor = colors.onAccent,
+            disabledContainerColor = colors.accent.copy(alpha = 0.5f),
+            disabledContentColor = colors.onAccent.copy(alpha = 0.65f),
         ),
     ) {
         if (loading) {

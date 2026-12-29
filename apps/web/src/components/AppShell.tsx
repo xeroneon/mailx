@@ -71,6 +71,7 @@ import {
   attachmentUrl,
 } from '~/lib/api'
 import { applyThemePreference } from '~/lib/theme'
+import { ThemeToggle } from './ThemeToggle'
 import { formatBytes, formatRelative, formatShortDate, initialsFromName } from '~/lib/format'
 
 const ROLE_GLYPHS: Record<string, string> = {
@@ -1633,6 +1634,21 @@ function MailWorkspace({
             <i />
             SYNCED {formatRelative(account.lastSyncAt)}
           </span>
+          <ThemeToggle
+            onChange={(pref) => {
+              applyThemePreference(pref)
+              void apiUpdateSettings({ signature: userSettings.signature, theme: pref })
+                .then((result) => {
+                  queryClient.setQueryData(['settings'], result)
+                  setSettingsDraft((current) => ({ ...current, theme: result.settings.theme }))
+                })
+                .catch((err) => {
+                  setActionError(
+                    err instanceof Error ? err.message : 'Could not save appearance.',
+                  )
+                })
+            }}
+          />
           <button className="mx-btn mx-btn-primary mx-topbar-compose" type="button" onClick={openCompose}>
             COMPOSE <span>+</span>
           </button>
@@ -2393,6 +2409,19 @@ function MailWorkspace({
               </button>
             </div>
             <form className="mx-form mx-settings-form" onSubmit={saveSettings}>
+              <div className="mx-settings-section mx-appearance-section">
+                <h3>Appearance</h3>
+                <p className="mx-meta-line">
+                  Paper is the light theme, Carbon is the dark theme, and System follows this
+                  device.
+                </p>
+                <ThemeToggle
+                  value={settingsDraft.theme}
+                  onChange={(theme) =>
+                    setSettingsDraft((current) => ({ ...current, theme }))
+                  }
+                />
+              </div>
               <label className="mx-field">
                 <span>Email signature</span>
                 <textarea

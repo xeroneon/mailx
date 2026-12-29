@@ -95,7 +95,6 @@ import dev.xeroneon.mailx.ui.theme.MxInk
 import dev.xeroneon.mailx.ui.theme.MxLime
 import dev.xeroneon.mailx.ui.theme.MxMono
 import dev.xeroneon.mailx.ui.theme.MxPaper
-import dev.xeroneon.mailx.ui.theme.MxPaperDim
 import dev.xeroneon.mailx.ui.theme.MxPaperHi
 import dev.xeroneon.mailx.ui.theme.MxSans
 import kotlinx.coroutines.CoroutineScope
@@ -147,7 +146,7 @@ fun MailScreen(controller: MailXController) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.5.dp)
-                        .background(MxInk),
+                        .background(colors.borderStrong),
                 )
                 MailSearchBar(controller)
                 if (controller.selectedIds.isNotEmpty()) {
@@ -195,7 +194,7 @@ fun MailScreen(controller: MailXController) {
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                         .fillMaxWidth()
                         .clip(MxCutSmall)
-                        .background(MxPaperHi)
+                        .background(colors.surface)
                         .border(1.dp, colors.border, MxCutSmall)
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                 )
@@ -203,7 +202,7 @@ fun MailScreen(controller: MailXController) {
             controller.sentNotice?.let { notice ->
                 Text(
                     notice,
-                    color = colors.accentStrong,
+                    color = MxInk,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
@@ -287,7 +286,7 @@ private fun MovePickerDialog(controller: MailXController) {
     }
     AlertDialog(
         onDismissRequest = { controller.closeMovePicker() },
-        containerColor = MxPaperHi,
+        containerColor = colors.surface,
         shape = MxCut,
         title = { Text("Move to folder", color = colors.text, fontWeight = FontWeight.SemiBold) },
         text = {
@@ -349,12 +348,12 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
             modifier = Modifier
                 .size(42.dp)
                 .clip(MxCutSmall)
-                .background(MxPaperHi)
-                .border(1.dp, MxInk, MxCutSmall)
+                .background(colors.surface)
+                .border(1.dp, colors.borderStrong, MxCutSmall)
                 .clickable(onClick = onMenu),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Menu, contentDescription = "Folders", tint = MxInk)
+            Icon(Icons.Filled.Menu, contentDescription = "Folders", tint = colors.text)
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -382,7 +381,7 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
         Box(
             modifier = Modifier
                 .clip(MxCutSmall)
-                .background(MxInk)
+                .background(colors.accent)
                 .clickable { controller.openCompose() }
                 .padding(horizontal = 9.dp, vertical = 8.dp),
         ) {
@@ -390,12 +389,12 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
                 Box(
                     modifier = Modifier
                         .size(18.dp)
-                        .background(MxLime),
+                        .background(colors.onAccent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "+",
-                        color = MxInk,
+                        color = colors.accent,
                         fontFamily = MxMono,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
@@ -405,7 +404,7 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "COMPOSE",
-                    color = MxLime,
+                    color = colors.onAccent,
                     fontFamily = MxMono,
                     fontWeight = FontWeight.Bold,
                     fontSize = 9.5.sp,
@@ -418,8 +417,8 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
             modifier = Modifier
                 .size(42.dp)
                 .clip(MxCutSmall)
-                .background(MxPaperHi)
-                .border(1.dp, MxInk, MxCutSmall)
+                .background(colors.surface)
+                .border(1.dp, colors.borderStrong, MxCutSmall)
                 .clickable(enabled = !controller.refreshing) { controller.refreshAsync() },
             contentAlignment = Alignment.Center,
         ) {
@@ -427,10 +426,10 @@ private fun MailTopBar(controller: MailXController, onMenu: () -> Unit, scope: C
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
-                    color = MxInk,
+                    color = colors.text,
                 )
             } else {
-                Icon(Icons.Filled.Refresh, contentDescription = "Sync", tint = MxInk)
+                Icon(Icons.Filled.Refresh, contentDescription = "Sync", tint = colors.text)
             }
         }
     }
@@ -445,7 +444,7 @@ private fun MailSearchBar(controller: MailXController) {
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .clip(MxCutSmall)
-            .background(MxPaperHi)
+            .background(colors.surface)
             .border(1.dp, colors.border, MxCutSmall)
             .padding(start = 11.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -453,7 +452,7 @@ private fun MailSearchBar(controller: MailXController) {
         Icon(
             Icons.Filled.Search,
             contentDescription = null,
-            tint = MxInk,
+            tint = colors.text,
             modifier = Modifier.size(17.dp),
         )
         Spacer(Modifier.width(8.dp))
@@ -469,7 +468,7 @@ private fun MailSearchBar(controller: MailXController) {
                 fontSize = 12.5.sp,
                 fontFamily = MxMono,
             ),
-            cursorBrush = SolidColor(MxInk),
+            cursorBrush = SolidColor(colors.accent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { controller.searchAsync(query) }),
             decorationBox = { inner ->
@@ -788,13 +787,13 @@ private fun MessageList(controller: MailXController, scope: CoroutineScope) {
                 Box(
                     modifier = Modifier
                         .clip(MxCutSmall)
-                        .background(MxInk)
+                        .background(colors.accent)
                         .clickable(enabled = !controller.refreshing) { controller.refreshAsync() }
                         .padding(horizontal = 20.dp, vertical = 11.dp),
                 ) {
                     Text(
                         if (controller.refreshing) "SYNCING…" else "SYNC NOW",
-                        color = MxLime,
+                        color = colors.onAccent,
                         fontFamily = MxMono,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -1158,7 +1157,7 @@ private fun ReaderView(
             if (snoozeOpen) {
                 AlertDialog(
                     onDismissRequest = { snoozeOpen = false },
-                    containerColor = MxPaperHi,
+                    containerColor = colors.surface,
                     shape = MxCut,
                     title = { Text("Snooze message", color = colors.text, fontWeight = FontWeight.SemiBold) },
                     text = {
@@ -1239,8 +1238,8 @@ private fun ReaderView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(MxPaperHi)
-                    .border(1.5.dp, MxInk, cardShape)
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.borderStrong, cardShape)
                     .padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1311,8 +1310,8 @@ private fun ReaderView(
                             .fillMaxWidth()
                             .padding(bottom = 7.dp)
                             .clip(MxCutSmall)
-                            .background(MxPaperHi)
-                            .border(1.dp, MxInk, MxCutSmall)
+                            .background(colors.surface)
+                            .border(1.dp, colors.borderStrong, MxCutSmall)
                             .clickable { onDownloadAttachment(att) }
                             .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1353,8 +1352,8 @@ private fun ReaderView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(MxPaperHi)
-                    .border(1.5.dp, MxInk, cardShape)
+                    .background(colors.surface)
+                    .border(1.5.dp, colors.borderStrong, cardShape)
                     .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
                 val html = detail.bodyHtml
@@ -1394,6 +1393,7 @@ private fun ReaderView(
 
 @Composable
 private fun BarcodeFooter(messageId: String) {
+    val colors = LocalMx.current
     val widths = remember(messageId) {
         val list = mutableListOf<Int>()
         var seed = messageId.hashCode()
@@ -1412,7 +1412,7 @@ private fun BarcodeFooter(messageId: String) {
                 val barWidth = w * unit
                 if (index % 2 == 0) {
                     drawRect(
-                        color = MxInk,
+                        color = colors.text,
                         topLeft = Offset(x, 0f),
                         size = Size(barWidth.coerceAtLeast(unit * 0.8f), size.height),
                     )
@@ -1424,7 +1424,7 @@ private fun BarcodeFooter(messageId: String) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "MAILX / PAPER SIGNAL",
-                color = MxInk.copy(alpha = 0.55f),
+                color = colors.text.copy(alpha = 0.55f),
                 fontFamily = MxMono,
                 fontSize = 8.sp,
                 letterSpacing = 0.8.sp,
@@ -1432,7 +1432,7 @@ private fun BarcodeFooter(messageId: String) {
             Spacer(Modifier.weight(1f))
             Text(
                 messageId.take(12).uppercase(),
-                color = MxInk.copy(alpha = 0.55f),
+                color = colors.text.copy(alpha = 0.55f),
                 fontFamily = MxMono,
                 fontSize = 8.sp,
                 letterSpacing = 0.8.sp,
@@ -1448,14 +1448,14 @@ private fun ReaderChip(label: String, primary: Boolean = false, onClick: () -> U
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (primary) MxLime else MxPaperHi)
+            .background(if (primary) MxLime else colors.surface)
             .border(1.dp, if (primary) MxInk else colors.border, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Text(
             label.uppercase(),
-            color = MxInk,
+            color = if (primary) MxInk else colors.text,
             fontFamily = MxMono,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -1489,8 +1489,8 @@ private fun ConversationCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MxPaperHi)
-            .border(1.5.dp, MxInk, shape),
+            .background(colors.surface)
+            .border(1.5.dp, colors.borderStrong, shape),
     ) {
         Row(
             modifier = Modifier
@@ -1535,7 +1535,7 @@ private fun ConversationCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         MailRules.senderLabel(item.from).uppercase(),
-                        color = MxInk,
+                        color = if (current) MxInk else colors.text,
                         fontFamily = MxMono,
                         fontSize = 10.sp,
                         fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
@@ -1545,7 +1545,7 @@ private fun ConversationCard(
                     )
                     Text(
                         item.subject.ifBlank { "(no subject)" },
-                        color = MxInk.copy(alpha = if (current) 0.75f else 0.6f),
+                        color = if (current) MxInk.copy(alpha = 0.75f) else colors.textMuted,
                         fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1555,7 +1555,7 @@ private fun ConversationCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     MailRules.formatShortDate(MailRules.parseIsoMs(item.date)).uppercase(),
-                    color = MxInk.copy(alpha = 0.6f),
+                    color = if (current) MxInk.copy(alpha = 0.6f) else colors.textSubtle,
                     fontFamily = MxMono,
                     fontSize = 9.sp,
                 )
