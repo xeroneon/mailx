@@ -71,6 +71,7 @@ import {
   attachmentUrl,
 } from '~/lib/api'
 import { applyThemePreference } from '~/lib/theme'
+import { clearPersistedQueryCache } from '~/lib/query-persist'
 import { ThemeToggle } from './ThemeToggle'
 import { formatBytes, formatRelative, formatShortDate, initialsFromName } from '~/lib/format'
 
@@ -153,6 +154,18 @@ export function AppShell({ user }: { user: MeData['user'] }) {
     }
   }, [settingsQuery.data?.settings.theme])
 
+  useEffect(() => {
+    const error = accountsQuery.error
+    if (error instanceof ApiError && error.status === 401) {
+      clearPersistedQueryCache()
+      queryClient.removeQueries({ queryKey: ['accounts'] })
+      queryClient.removeQueries({ queryKey: ['folders'] })
+      queryClient.removeQueries({ queryKey: ['messages'] })
+      queryClient.removeQueries({ queryKey: ['message'] })
+      void queryClient.invalidateQueries({ queryKey: ['me'] })
+    }
+  }, [accountsQuery.error, queryClient])
+
   async function signOut() {
     if (signingOut) return
     setSigningOut(true)
@@ -161,6 +174,7 @@ export function AppShell({ user }: { user: MeData['user'] }) {
     } catch {
       // Even if the call failed, drop the local session view.
     }
+    clearPersistedQueryCache()
     await queryClient.invalidateQueries({ queryKey: ['me'] })
     queryClient.removeQueries({ queryKey: ['accounts'] })
     queryClient.removeQueries({ queryKey: ['folders'] })
@@ -443,6 +457,7 @@ function MailWorkspace({
   const searchRef = useRef<HTMLInputElement | null>(null)
   const autoReadRef = useRef<string | null>(null)
   const lastMessageIdRef = useRef<string | null>(null)
+  const prefetchTimerRef = useRef<number | null>(null)
 
   const settingsQuery = useQuery({
     queryKey: ['settings'],
@@ -506,6 +521,7 @@ function MailWorkspace({
   useEffect(
     () => () => {
       if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+      if (prefetchTimerRef.current) window.clearTimeout(prefetchTimerRef.current)
     },
     [],
   )
@@ -525,19 +541,16 @@ function MailWorkspace({
     window.history.replaceState(null, '', window.location.pathname)
   }, [])
 
-  useEffect(() => {
-    if (folders.length === 0) return
-    if (folderId && folders.some((f) => f.id === folderId)) return
-    const inbox = folders.find((f) => f.role === 'inbox') ?? folders[0]
-    if (inbox) setFolderId(inbox.id)
-  }, [folders, folderId])
-
-  const activeFolder = folders.find((f) => f.id === folderId) ?? null
+  const fallbackFolderId = folders.find((f) => f.role === 'inbox')?.id ?? folders[0]?.id ?? null
+  const activeFolderId =
+    folderId && folders.some((f) => f.id === folderId) ? folderId : fallbackFolderId
+  const activeFolder = folders.find((f) => f.id === activeFolderId) ?? null
 
   const messagesQuery = useQuery({
-    queryKey: ['messages', folderId],
-    queryFn: () => apiMessages(folderId as string, 50),
-    enabled: !!folderId,
+    queryKey: ['messages', activeFolderId],
+    queryFn: () => apiMessages(activeFolderId as string, 50),
+    enabled: !!activeFolderId,
+    staleTime: 20_000,
     refetchInterval: 30_000,
   })
 
@@ -551,7 +564,7 @@ function MailWorkspace({
   useEffect(() => {
     setFolderExtra([])
     setFolderCursor(undefined)
-  }, [folderId])
+  }, [activeFolderId])
 
   useEffect(() => {
     setSearchExtra([])
@@ -562,6 +575,8 @@ function MailWorkspace({
     queryKey: ['message', messageId],
     queryFn: () => apiMessage(messageId as string),
     enabled: !!messageId,
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   })
   const detail = messageQuery.data?.message ?? null
 
@@ -569,8 +584,38 @@ function MailWorkspace({
     queryKey: ['thread', messageId],
     queryFn: () => apiThread(messageId as string),
     enabled: !!messageId,
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   })
   const threadItems = threadQuery.data?.items ?? []
+
+  function prefetchMessageDetail(summary: MessageSummary) {
+    void queryClient.prefetchQuery({
+      queryKey: ['message', summary.id],
+      queryFn: () => apiMessage(summary.id),
+      staleTime: 5 * 60_000,
+    })
+    void queryClient.prefetchQuery({
+      queryKey: ['thread', summary.id],
+      queryFn: () => apiThread(summary.id),
+      staleTime: 5 * 60_000,
+    })
+  }
+
+  function scheduleMessagePrefetch(summary: MessageSummary) {
+    if (prefetchTimerRef.current) window.clearTimeout(prefetchTimerRef.current)
+    prefetchTimerRef.current = window.setTimeout(() => {
+      prefetchTimerRef.current = null
+      prefetchMessageDetail(summary)
+    }, 90)
+  }
+
+  function cancelMessagePrefetch() {
+    if (prefetchTimerRef.current) {
+      window.clearTimeout(prefetchTimerRef.current)
+      prefetchTimerRef.current = null
+    }
+  }
 
   // Opening a message is the explicit user action that marks it read on Zoho.
   useEffect(() => {
@@ -799,7 +844,7 @@ function MailWorkspace({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['accounts'] }),
         queryClient.invalidateQueries({ queryKey: ['folders', account.id] }),
-        folderId ? queryClient.invalidateQueries({ queryKey: ['messages', folderId] }) : null,
+        activeFolderId ? queryClient.invalidateQueries({ queryKey: ['messages', activeFolderId] }) : null,
       ])
       setSyncing(false)
     }, 1600)
@@ -1164,19 +1209,19 @@ function MailWorkspace({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['accounts'] }),
       queryClient.invalidateQueries({ queryKey: ['folders', account.id] }),
-      folderId ? queryClient.invalidateQueries({ queryKey: ['messages', folderId] }) : null,
+      activeFolderId ? queryClient.invalidateQueries({ queryKey: ['messages', activeFolderId] }) : null,
     ])
     window.setTimeout(() => {
       void queryClient.invalidateQueries({ queryKey: ['accounts'] })
       void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
-      if (folderId) void queryClient.invalidateQueries({ queryKey: ['messages', folderId] })
+      if (activeFolderId) void queryClient.invalidateQueries({ queryKey: ['messages', activeFolderId] })
     }, 2500)
   }
 
   function refreshMailboxSoon() {
     void queryClient.invalidateQueries({ queryKey: ['accounts'] })
     void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
-    if (folderId) void queryClient.invalidateQueries({ queryKey: ['messages', folderId] })
+    if (activeFolderId) void queryClient.invalidateQueries({ queryKey: ['messages', activeFolderId] })
   }
 
   async function handleSent() {
@@ -1186,12 +1231,12 @@ function MailWorkspace({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['accounts'] }),
       queryClient.invalidateQueries({ queryKey: ['folders', account.id] }),
-      folderId ? queryClient.invalidateQueries({ queryKey: ['messages', folderId] }) : null,
+      activeFolderId ? queryClient.invalidateQueries({ queryKey: ['messages', activeFolderId] }) : null,
     ])
     window.setTimeout(() => {
       void queryClient.invalidateQueries({ queryKey: ['accounts'] })
       void queryClient.invalidateQueries({ queryKey: ['folders', account.id] })
-      if (folderId) void queryClient.invalidateQueries({ queryKey: ['messages', folderId] })
+      if (activeFolderId) void queryClient.invalidateQueries({ queryKey: ['messages', activeFolderId] })
     }, 3500)
   }
 
@@ -1443,7 +1488,7 @@ function MailWorkspace({
       const result = await apiImportMail(upload.id, account.id)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['folders', account.id] }),
-        queryClient.invalidateQueries({ queryKey: ['messages', folderId] }),
+        queryClient.invalidateQueries({ queryKey: ['messages', activeFolderId] }),
       ])
       setSettingsNotice(
         `Imported ${result.imported} message${result.imported === 1 ? '' : 's'}${
@@ -1462,19 +1507,22 @@ function MailWorkspace({
   const baseItems = searching ? (searchQuery.data?.items ?? []) : (messagesQuery.data?.items ?? [])
   const extraItems = searching ? searchExtra : folderExtra
   const items = [...baseItems, ...extraItems]
+  const pendingSummary = messageId
+    ? items.find((item) => item.id === messageId) ?? null
+    : null
   const total = searching ? (searchQuery.data?.total ?? items.length) : (messagesQuery.data?.total ?? activeFolder?.totalCount ?? 0)
   const nextCursor = searching
     ? (searchCursor ?? searchQuery.data?.nextCursor ?? null)
     : (folderCursor ?? messagesQuery.data?.nextCursor ?? null)
 
   async function loadMoreMessages() {
-    if (loadingMore || !nextCursor || (!searching && !folderId)) return
+    if (loadingMore || !nextCursor || (!searching && !activeFolderId)) return
     setLoadingMore(true)
     setActionError(null)
     try {
       const res = searching
         ? await apiSearch(searchTerm, 50, nextCursor)
-        : await apiMessages(folderId as string, 50, nextCursor)
+        : await apiMessages(activeFolderId as string, 50, nextCursor)
       if (searching) {
         setSearchExtra((prev) => [...prev, ...res.items])
         setSearchCursor(res.nextCursor ?? null)
@@ -1727,9 +1775,9 @@ function MailWorkspace({
               <button
                 key={folder.id}
                 type="button"
-                className={`mx-folder${folder.id === folderId ? ' is-active' : ''}`}
+                className={`mx-folder${folder.id === activeFolderId ? ' is-active' : ''}`}
                 onClick={() => selectFolder(folder.id)}
-                aria-current={folder.id === folderId ? 'true' : undefined}
+                aria-current={folder.id === activeFolderId ? 'true' : undefined}
               >
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                   <path
@@ -1863,7 +1911,7 @@ function MailWorkspace({
             <h1>{searching ? 'Search' : (activeFolder?.name ?? 'Mail')}</h1>
             {searching ? null : (
               <span className="mx-sticker" aria-hidden="true">
-                <b>{folders.find((folder) => folder.id === folderId)?.unreadCount ?? 0}</b>
+                <b>{folders.find((folder) => folder.id === activeFolderId)?.unreadCount ?? 0}</b>
                 UNREAD
               </span>
             )}
@@ -1911,7 +1959,7 @@ function MailWorkspace({
           <label className="mx-folder-select">
             <span className="mx-visually-hidden">Folder</span>
             <select
-              value={folderId ?? ''}
+              value={activeFolderId ?? ''}
               onChange={(e) => selectFolder(e.target.value)}
               aria-label="Choose folder"
             >
@@ -1956,7 +2004,7 @@ function MailWorkspace({
               </div>
             ) : null
           ) : null}
-          {!searching && (!folderId || foldersQuery.isPending) ? (
+          {!searching && (!activeFolderId || foldersQuery.isPending) ? (
             <p className="mx-list-note">Loading…</p>
           ) : !searching && messagesQuery.isPending ? (
             <p className="mx-list-note">Loading messages…</p>
@@ -1975,7 +2023,19 @@ function MailWorkspace({
                 key={m.id}
                 type="button"
                 className={`mx-msg${m.seen ? '' : ' is-unread'}${m.id === messageId && !selectMode ? ' is-selected' : ''}${selectedIds.has(m.id) ? ' is-checked' : ''}${index === cursorIndex ? ' is-cursor' : ''}`}
-                onClick={() => (selectMode ? toggleSelected(m.id) : setMessageId(m.id))}
+                onClick={() => {
+                  cancelMessagePrefetch()
+                  if (selectMode) toggleSelected(m.id)
+                  else setMessageId(m.id)
+                }}
+                onPointerEnter={() => {
+                  if (!selectMode) scheduleMessagePrefetch(m)
+                }}
+                onPointerLeave={cancelMessagePrefetch}
+                onFocus={() => {
+                  if (!selectMode) scheduleMessagePrefetch(m)
+                }}
+                onBlur={cancelMessagePrefetch}
               >
                 <span className="mx-msg-top">
                   <span className="mx-msg-from">
@@ -2023,9 +2083,33 @@ function MailWorkspace({
             <p>Your mail from Zoho is indexed on your own MailX server.</p>
           </div>
         ) : messageQuery.isPending ? (
-          <div className="mx-reader-empty">
-            <p>Fetching message from Zoho…</p>
-          </div>
+          pendingSummary ? (
+            <article className="mx-reader-doc">
+              <div className="mx-reader-head">
+                <button className="mx-back" type="button" onClick={() => setMessageId(null)}>
+                  ← Back
+                </button>
+                <h2>{pendingSummary.subject}</h2>
+                <div className="mx-reader-meta">
+                  <div>
+                    <strong>{senderLabel(pendingSummary.from)}</strong>{' '}
+                    <span className="mx-meta-mail">{pendingSummary.from[0]?.email}</span>
+                  </div>
+                  <div className="mx-meta-line">
+                    {new Date(pendingSummary.date).toLocaleString(undefined, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}
+                  </div>
+                </div>
+              </div>
+              <p className="mx-list-note">Opening message…</p>
+            </article>
+          ) : (
+            <div className="mx-reader-empty">
+              <p>Opening message…</p>
+            </div>
+          )
         ) : messageQuery.isError || !detail ? (
           <div className="mx-reader-empty">
             <strong>Could not open this message</strong>

@@ -33,6 +33,8 @@ export type SyncEngineOptions = {
   log?: SyncLog
   /** Called after an incremental sync inserts unseen inbox mail (M4 push). */
   onNewMail?: (events: NewMailEvent[]) => void | Promise<void>
+  /** Called after a sync pass completes (used to warm recent message bodies). */
+  onSynced?: (accountId: string) => void
 }
 
 /**
@@ -51,6 +53,7 @@ export class SyncEngine {
   private readonly initialLimit: number
   private readonly log: SyncLog
   private readonly onNewMail?: (events: NewMailEvent[]) => void | Promise<void>
+  private readonly onSynced?: (accountId: string) => void
   private readonly inFlight = new Map<string, Promise<void>>()
   private timer: NodeJS.Timeout | null = null
 
@@ -61,6 +64,7 @@ export class SyncEngine {
     this.initialLimit = Math.max(1, opts.initialLimit ?? 120)
     this.log = opts.log ?? (() => undefined)
     this.onNewMail = opts.onNewMail
+    this.onSynced = opts.onSynced
   }
 
   /** Kick off the periodic timer (full sync now, then every `intervalMs`). */
@@ -336,6 +340,11 @@ export class SyncEngine {
         { accountId, folders: mapped.length, folderErrors: folderErrors.length },
         'mail sync complete',
       )
+      try {
+        this.onSynced?.(accountId)
+      } catch {
+        // Prefetch scheduling must never fail a sync pass.
+      }
       if (newMailEvents.length > 0 && this.onNewMail) {
         try {
           await this.onNewMail(newMailEvents)

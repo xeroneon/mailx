@@ -87,6 +87,15 @@ export interface MailGateway {
   ): Promise<RemoteEnvelope[]>
   /** Fetch the full message with BODY.PEEK[] (never sets \\Seen). */
   fetchBody(account: AccountCredentials, path: string, uid: number): Promise<RemoteBody | null>
+  /**
+   * Fetch several bodies over one IMAP connection (background prefetch).
+   * Optional so fakes/tests can keep implementing only `fetchBody`.
+   */
+  fetchBodies?(
+    account: AccountCredentials,
+    path: string,
+    uids: number[],
+  ): Promise<Array<{ uid: number; body: RemoteBody | null }>>
   setSeen(account: AccountCredentials, path: string, uid: number, seen: boolean): Promise<void>
   /** Append a raw RFC 5322 message to a mailbox (e.g. Sent copy, drafts). */
   appendMessage(

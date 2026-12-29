@@ -8,6 +8,7 @@ import appCss from '~/styles/app.css?url'
 import paperSignalCss from '~/styles/paper-signal.css?url'
 import paperSignalDarkCss from '~/styles/paper-signal-dark.css?url'
 import { initThemeScript } from '~/lib/theme'
+import { hydrateQueryCache, startQueryCachePersistence } from '~/lib/query-persist'
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -39,9 +40,14 @@ export const Route = createRootRouteWithContext<{
 })
 
 function RootComponent() {
+  const { queryClient } = Route.useRouteContext()
+  useEffect(() => {
+    hydrateQueryCache(queryClient)
+  }, [queryClient])
+  useEffect(() => startQueryCachePersistence(queryClient), [queryClient])
   useEffect(() => {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js?v=6').catch(() => {
+      navigator.serviceWorker.register('/sw.js?v=7').catch(() => {
         // PWA offline shell is optional; the app works online without it.
       })
     }

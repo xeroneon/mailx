@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 
-export const MAILX_VERSION = '2.4.1'
+export const MAILX_VERSION = '2.5.0'
 export const DEFAULT_SESSION_TTL_DAYS = 30
 
 export type ApiConfig = {
@@ -21,6 +21,8 @@ export type ApiConfig = {
   timeZone: string
   /** Newest envelopes fetched per folder on the first sync (incremental after). */
   initialSyncLimit: number
+  /** How many recent uncached message bodies to warm in the background (0 = off). */
+  bodyPrefetchLimit: number
   /** M8: login/signup brute-force throttling + account lockout. */
   authMaxAttempts: number
   authIpMaxAttempts: number
@@ -42,6 +44,12 @@ function intFromEnv(raw: string | undefined, fallback: number): number {
   if (!raw) return fallback
   const parsed = Number.parseInt(raw, 10)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+function nonNegativeIntFromEnv(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback
+  const parsed = Number.parseInt(raw, 10)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -76,6 +84,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     pushTimeoutMs: intFromEnv(env.MAILX_PUSH_TIMEOUT_MS, 4000),
     timeZone: env.MAILX_TIMEZONE?.trim() || 'America/Los_Angeles',
     initialSyncLimit: intFromEnv(env.MAILX_INITIAL_SYNC_LIMIT, 120),
+    bodyPrefetchLimit: nonNegativeIntFromEnv(env.MAILX_BODY_PREFETCH_LIMIT, 30),
     authMaxAttempts: intFromEnv(env.MAILX_AUTH_MAX_ATTEMPTS, 10),
     authIpMaxAttempts: intFromEnv(env.MAILX_AUTH_IP_MAX_ATTEMPTS, 30),
     authWindowMs: intFromEnv(env.MAILX_AUTH_WINDOW_MS, 15 * 60_000),

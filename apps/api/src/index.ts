@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify'
 import { buildApp } from './app.ts'
 import { loadConfig } from './config.ts'
 import { pruneAttachmentCache } from './mail/attachment-cache.ts'
+import { MessageBodyService } from './mail/body-cache.ts'
 import { ImapflowGateway } from './mail/gateway.ts'
 import { PushNotifier } from './mail/push.ts'
 import { SnoozeEngine } from './mail/snooze.ts'
@@ -18,6 +19,14 @@ const db = openDatabase(join(config.dataDir, 'mailx.db'))
 bootstrap(db)
 
 const gateway = new ImapflowGateway()
+const bodyCache = new MessageBodyService({
+  db,
+  config,
+  gateway,
+  log: (fields, message) => {
+    if (logApp) logApp.log.info(fields, message)
+  },
+})
 let logApp: FastifyInstance | null = null
 const notifier = new PushNotifier({
   db,
@@ -38,6 +47,9 @@ const engine = new SyncEngine({
   onNewMail: async (events) => {
     const result = await notifier.notifyNewMail(events)
     if (logApp) logApp.log.info(result, 'new mail push fan-out')
+  },
+  onSynced: (accountId) => {
+    bodyCache.prefetchAccount(accountId)
   },
 })
 
@@ -87,7 +99,7 @@ if (process.env.MAILX_SYNC_ENABLED !== 'false') {
   const cacheTimer = setInterval(pruneAttachments, 60 * 60_000)
   cacheTimer.unref?.()
 }
-const app = buildApp({ config, db, gateway, engine, notifier, scheduled: scheduledSends })
+const app = buildApp({ config, db, gateway, bodyCache, engine, notifier, scheduled: scheduledSends })
 logApp = app
 
 let closing = false

@@ -14,7 +14,6 @@ import {
   isValidEmail,
   newId,
   normalizeEmail,
-  snippetOf,
   ZOHO_MAIL,
 } from '@mailx/core'
 import {
@@ -39,11 +38,9 @@ import {
   listMessagesForAccount,
   messageCursorOf,
   parseMessageCursor,
-  replaceAttachments,
   setAttachmentCache,
   searchMessagesForUser,
   updateAccountCredentials,
-  updateMessageBody,
   updateMessageFlags,
   updateMessageSeen,
   type Db,
@@ -65,11 +62,8 @@ import {
   serializeMessageSummary,
 } from '../serialize-mail.ts'
 import type { SyncEngine } from '../mail/sync.ts'
-import {
-  extractAttachmentText,
-  indexAttachmentsForMessage,
-  pruneAttachmentCache,
-} from '../mail/attachment-cache.ts'
+import { extractAttachmentText, pruneAttachmentCache } from '../mail/attachment-cache.ts'
+import type { MessageBodyService } from '../mail/body-cache.ts'
 import { htmlToText, sanitizeMailHtml } from '../mail/html.ts'
 import type { ScheduledSendService } from '../mail/scheduled.ts'
 import { indexAttachmentText } from '@mailx/db'
@@ -87,6 +81,7 @@ export type MailRouteDeps = {
   config: ApiConfig
   now: () => number
   gateway: MailGateway
+  bodyCache: MessageBodyService
   engine?: SyncEngine
   sendRaw?: RawMailer
   scheduled: ScheduledSendService
@@ -101,7 +96,7 @@ function fileNameDisposition(filename: string): string {
 }
 
 export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): void {
-  const { db, config, now, gateway } = deps
+  const { db, config, now, gateway, bodyCache } = deps
 
   const authUser = (req: FastifyRequest, reply: FastifyReply) => {
     const auth = requireAuth(req, reply, deps.authDeps)
@@ -359,54 +354,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     account: MailAccount,
     folder: Folder,
   ): Promise<Message | null> {
-    if (message.fetchedBodyAt !== null) return message
-    const body = await gateway.fetchBody(credentialsFromAccount(account), folder.path, message.uid)
-    if (!body) return null
-    const ts = now()
-    const stamped = body.attachments.map((att) => {
-      const id = newId('att')
-      const dir = join(config.dataDir, 'attachments', message.id)
-      mkdirSync(dir, { recursive: true })
-      const storedPath = join(dir, `${id}.bin`)
-      writeFileSync(storedPath, att.content)
-      return {
-        id,
-        filename: att.filename,
-        contentType: att.contentType,
-        sizeBytes: att.sizeBytes,
-        contentId: att.contentId,
-        partId: att.partId,
-        storedPath,
-        cachedAt: ts,
-      }
-    })
-    replaceAttachments(db, message.id, stamped)
-    indexAttachmentsForMessage(db, {
-      messageId: message.id,
-      userId: account.userId,
-      attachments: body.attachments.map((att, index) => ({
-        id: stamped[index]!.id,
-        filename: att.filename,
-        contentType: att.contentType,
-        content: att.content,
-      })),
-      nowMs: ts,
-    })
-    pruneAttachmentCache({
-      db,
-      maxBytes: config.attachmentCacheMaxBytes,
-      maxAgeMs: config.attachmentCacheTtlMs,
-      nowMs: ts,
-      attachmentsDir: join(config.dataDir, 'attachments'),
-    })
-    const updated = updateMessageBody(db, message.id, {
-      bodyText: body.text,
-      bodyHtml: body.html,
-      snippet: snippetOf(body.snippetSource || message.subject, 180),
-      hasAttachments: stamped.length > 0,
-      fetchedAt: ts,
-    })
-    return updated ?? message
+    return bodyCache.ensureDetail(message, account, folder)
   }
 
   app.get(`${API_PREFIX}/messages/:id`, async (req, reply) => {

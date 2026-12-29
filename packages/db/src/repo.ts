@@ -1094,6 +1094,35 @@ export function listMessagesForAccount(db: Db, accountId: string): Message[] {
   return rows.map(toMessage)
 }
 
+/**
+ * Messages whose body has not been fetched yet, inbox-first then newest, so
+ * the background prefetcher warms the cache for what the user is likely to open.
+ */
+export function listMessagesNeedingBody(db: Db, accountId: string, limit: number): Message[] {
+  const bounded = Math.min(Math.max(limit, 1), 500)
+  const rows = db
+    .prepare(
+      `SELECT m.* FROM messages m
+       JOIN folders f ON f.id = m.folder_id
+       WHERE m.account_id = ?
+         AND m.fetched_body_at IS NULL
+         AND f.role NOT IN ('trash', 'spam', 'templates')
+       ORDER BY
+         CASE f.role
+           WHEN 'inbox' THEN 0
+           WHEN 'notification' THEN 1
+           WHEN 'other' THEN 2
+           WHEN 'sent' THEN 3
+           ELSE 4
+         END,
+         m.date_ms DESC,
+         m.uid DESC
+       LIMIT ?`,
+    )
+    .all(accountId, bounded) as MessageRow[]
+  return rows.map(toMessage)
+}
+
 /** Remove local copies of a draft by RFC Message-ID (after IMAP replace/delete). */
 export function deleteDraftsByMessageId(db: Db, accountId: string, messageId: string): number {
   const rows = db

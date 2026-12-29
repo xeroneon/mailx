@@ -1,7 +1,7 @@
 import { ImapFlow, type FetchMessageObject, type ListResponse } from 'imapflow'
 import type { MailAddress } from '@mailx/core'
 import { parseRawMail } from './parse.ts'
-import type { AccountCredentials, MailGateway, RemoteEnvelope, RemoteFolder } from './types.ts'
+import type { AccountCredentials, MailGateway, RemoteBody, RemoteEnvelope, RemoteFolder } from './types.ts'
 
 function clientFor(account: AccountCredentials): ImapFlow {
   return new ImapFlow({
@@ -225,6 +225,41 @@ export class ImapflowGateway implements MailGateway {
 
   async fetchBody(account: AccountCredentials, path: string, uid: number) {
     return retryTransient(() => this.fetchBodyOnce(account, path, uid))
+  }
+
+  async fetchBodies(
+    account: AccountCredentials,
+    path: string,
+    uids: number[],
+  ): Promise<Array<{ uid: number; body: RemoteBody | null }>> {
+    if (uids.length === 0) return []
+    return retryTransient(() => this.fetchBodiesOnce(account, path, uids))
+  }
+
+  private async fetchBodiesOnce(
+    account: AccountCredentials,
+    path: string,
+    uids: number[],
+  ): Promise<Array<{ uid: number; body: RemoteBody | null }>> {
+    return withClient(account, async (client) => {
+      const lock = await client.getMailboxLock(path, { readOnly: true })
+      try {
+        const found = new Map<number, RemoteBody>()
+        for await (const msg of client.fetch(uids.join(','), { source: true }, { uid: true })) {
+          const source = (msg as { source?: unknown }).source
+          const uid = typeof (msg as { uid?: unknown }).uid === 'number' ? (msg as { uid: number }).uid : null
+          if (uid === null || !Buffer.isBuffer(source)) continue
+          try {
+            found.set(uid, await parseRawMail(source))
+          } catch {
+            // Skip a malformed message; the on-demand route can retry it later.
+          }
+        }
+        return uids.map((uid) => ({ uid, body: found.get(uid) ?? null }))
+      } finally {
+        lock.release()
+      }
+    })
   }
 
   private async fetchBodyOnce(account: AccountCredentials, path: string, uid: number) {

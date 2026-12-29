@@ -161,6 +161,9 @@ class MailXController(private val app: MailXApplication) {
         private set
     var showSettings by mutableStateOf(false)
         private set
+    private var openRequestSeq = 0
+    private var pendingOpenId: String? = null
+    private val prefetchingIds = mutableSetOf<String>()
     var pushSettings by mutableStateOf<PushSettingsDto?>(null)
         private set
     var pushLoading by mutableStateOf(false)
@@ -904,6 +907,9 @@ class MailXController(private val app: MailXApplication) {
     fun selectAccountAsync(id: String) {
         if (id == account?.id) return
         val selected = accounts.firstOrNull { it.id == id } ?: return
+        openRequestSeq += 1
+        pendingOpenId = null
+        openingMessage = false
         account = selected
         app.prefs.saveActiveAccountId(id)
         folders = emptyList()
@@ -1313,6 +1319,14 @@ class MailXController(private val app: MailXApplication) {
         val savedOrigin = app.prefs.origin()
         val savedToken = token()
         if (savedOrigin != null && savedToken != null) {
+            // Paint the cached mailbox immediately when available; refresh silently.
+            val cachedMe = offlineCache.getMe()
+            if (cachedMe != null) {
+                me = cachedMe
+                boot = Boot.SignedIn
+                restoreCachedMailbox(offlineCache.loadSnapshot(), fromAccountFetch = false)
+                offlineCacheActive = false
+            }
             when (val res = app.api.me(savedOrigin, savedToken)) {
                 is ApiResult.Ok -> {
                     me = res.value
@@ -1326,17 +1340,13 @@ class MailXController(private val app: MailXApplication) {
                     if (res.status == 401) {
                         app.tokens.clear()
                         offlineCache.clear()
+                        me = null
+                        boot = Boot.SignedOut
+                    } else if (cachedMe == null) {
+                        error = res.message
                         boot = Boot.SignedOut
                     } else {
-                        val cachedMe = offlineCache.getMe()
-                        if (cachedMe != null) {
-                            me = cachedMe
-                            boot = Boot.SignedIn
-                            restoreCachedMailbox(offlineCache.loadSnapshot(), fromAccountFetch = false)
-                        } else {
-                            error = res.message
-                            boot = Boot.SignedOut
-                        }
+                        offlineCacheActive = true
                     }
                 }
             }
@@ -1416,6 +1426,9 @@ class MailXController(private val app: MailXApplication) {
         selectedFolderId = null
         messages = emptyList()
         messagesTotal = 0
+        openRequestSeq += 1
+        pendingOpenId = null
+        openingMessage = false
         selectedMessage = null
         error = null
         thread = emptyList()
@@ -1525,6 +1538,14 @@ class MailXController(private val app: MailXApplication) {
         val o = origin
         val t = token() ?: return
         val folderId = selectedFolderId ?: return
+        if (messages.isEmpty()) {
+            val cached = offlineCache.getMessages(folderId)
+            if (cached != null) {
+                messages = cached.items
+                messagesTotal = cached.total
+                messagesNextCursor = null
+            }
+        }
         when (val res = app.api.messages(o, t, folderId)) {
             is ApiResult.Ok -> {
                 messages = res.value.items
@@ -1532,6 +1553,7 @@ class MailXController(private val app: MailXApplication) {
                 messagesNextCursor = res.value.nextCursor
                 offlineCache.putMessages(folderId, res.value.items, res.value.total)
                 offlineCacheActive = false
+                prefetchDetails(res.value.items.take(6).map { it.id })
             }
             is ApiResult.Err -> {
                 val cached = offlineCache.getMessages(folderId)
@@ -1548,8 +1570,42 @@ class MailXController(private val app: MailXApplication) {
         }
     }
 
+    /**
+     * Warm recent message details in the background so opening a row shows the
+     * cached body immediately instead of a loading bar. Server-side prefetch
+     * usually makes these requests instant; uncached ones warm the server too.
+     */
+    private fun prefetchDetails(ids: List<String>) {
+        val o = origin
+        val t = token() ?: return
+        val targets = ids
+            .filter { offlineCache.getDetail(it) == null && prefetchingIds.add(it) }
+            .take(6)
+        if (targets.isEmpty()) return
+        scope.launch {
+            try {
+                for (id in targets) {
+                    if (offlineCache.getDetail(id) == null) {
+                        when (val res = app.api.message(o, t, id)) {
+                            is ApiResult.Ok -> withContext(Dispatchers.IO) {
+                                offlineCache.putDetail(res.value.message)
+                            }
+                            is ApiResult.Err -> Unit
+                        }
+                    }
+                    prefetchingIds.remove(id)
+                }
+            } finally {
+                targets.forEach { prefetchingIds.remove(it) }
+            }
+        }
+    }
+
     suspend fun selectFolder(id: String) {
         if (id == selectedFolderId) return
+        openRequestSeq += 1
+        pendingOpenId = null
+        openingMessage = false
         selectedFolderId = id
         selectedMessage = null
         thread = emptyList()
@@ -1562,53 +1618,84 @@ class MailXController(private val app: MailXApplication) {
         loadMessages()
     }
 
+    private fun markLocalSeen(id: String, detailFolderId: String) {
+        messages = messages.map { if (it.id == id) it.copy(seen = true) else it }
+        searchResults = searchResults.map { if (it.id == id) it.copy(seen = true) else it }
+        if (detailFolderId.isNotEmpty()) {
+            folders = folders.map {
+                if (it.id == detailFolderId && it.unreadCount > 0) {
+                    it.copy(unreadCount = it.unreadCount - 1)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
     suspend fun openMessage(id: String) {
-        if (openingMessage) return
-        openingMessage = true
+        if (pendingOpenId == id) return
+        pendingOpenId = id
+        val requestId = ++openRequestSeq
         error = null
         val o = origin
         val t = token()
         if (t == null) {
+            if (requestId == openRequestSeq) pendingOpenId = null
             openingMessage = false
             return
+        }
+        // Show any cached copy instantly (no loading bar); refresh in background.
+        val cached = offlineCache.getDetail(id)
+        if (cached != null) {
+            selectedMessage = cached
+            offlineCacheActive = false
+            openingMessage = false
+        } else {
+            openingMessage = true
         }
         thread = emptyList()
         when (val res = app.api.message(o, t, id)) {
             is ApiResult.Ok -> {
-                var detail = res.value.message
-                if (!detail.seen) {
-                    when (val mark = app.api.markRead(o, t, id, true)) {
-                        is ApiResult.Ok -> detail = mark.value.message
+                val detail = res.value.message
+                withContext(Dispatchers.IO) { offlineCache.putDetail(detail) }
+                if (requestId != openRequestSeq) return
+                pendingOpenId = null
+                selectedMessage = detail
+                offlineCacheActive = false
+                openingMessage = false
+                if (detail.seen) markLocalSeen(id, detail.folderId)
+                // Thread and mark-read run in the background so the reader paints now.
+                scope.launch {
+                    when (val tr = app.api.thread(o, t, id)) {
+                        is ApiResult.Ok -> {
+                            if (requestId == openRequestSeq && selectedMessage?.id == id) {
+                                thread = tr.value.items
+                            }
+                        }
                         is ApiResult.Err -> Unit
                     }
                 }
-                selectedMessage = detail
-                offlineCache.putDetail(detail)
-                offlineCacheActive = false
-                when (val tr = app.api.thread(o, t, id)) {
-                    is ApiResult.Ok -> thread = tr.value.items
-                    is ApiResult.Err -> thread = listOf()
-                }
-                if (detail.seen) {
-                    messages = messages.map { if (it.id == id) it.copy(seen = true) else it }
-                    searchResults = searchResults.map { if (it.id == id) it.copy(seen = true) else it }
-                    val folderId = selectedFolderId
-                    if (folderId != null) {
-                        folders = folders.map {
-                            if (it.id == folderId && it.unreadCount > 0) {
-                                it.copy(unreadCount = it.unreadCount - 1)
-                            } else {
-                                it
+                if (!detail.seen) {
+                    scope.launch {
+                        when (val mark = app.api.markRead(o, t, id, true)) {
+                            is ApiResult.Ok -> {
+                                val updated = mark.value.message
+                                withContext(Dispatchers.IO) { offlineCache.putDetail(updated) }
+                                if (requestId == openRequestSeq) {
+                                    if (selectedMessage?.id == id) selectedMessage = updated
+                                    markLocalSeen(id, updated.folderId.ifEmpty { detail.folderId })
+                                }
                             }
+                            is ApiResult.Err -> Unit
                         }
                     }
                 }
             }
             is ApiResult.Err -> {
-                val cached = offlineCache.getDetail(id)
+                if (requestId != openRequestSeq) return
+                pendingOpenId = null
+                openingMessage = false
                 if (cached != null) {
-                    selectedMessage = cached
-                    thread = emptyList()
                     offlineCacheActive = true
                     error = null
                 } else {
@@ -1616,10 +1703,12 @@ class MailXController(private val app: MailXApplication) {
                 }
             }
         }
-        openingMessage = false
     }
 
     fun closeMessage() {
+        openRequestSeq += 1
+        pendingOpenId = null
+        openingMessage = false
         selectedMessage = null
         thread = emptyList()
     }

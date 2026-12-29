@@ -39,6 +39,7 @@ import { cookieShouldBeSecure, type ApiConfig } from './config.ts'
 import { authData, meData, serializeSession } from './serialize.ts'
 import { AuthRateLimiter } from './rate-limit.ts'
 import { ImapflowGateway } from './mail/gateway.ts'
+import { MessageBodyService } from './mail/body-cache.ts'
 import type { SyncEngine } from './mail/sync.ts'
 import type { MailGateway } from './mail/types.ts'
 import { PushNotifier } from './mail/push.ts'
@@ -70,6 +71,7 @@ export type AppOptions = {
   sendRaw?: import('./mail/send.ts').RawMailer
   notifier?: PushNotifier
   scheduled?: ScheduledSendService
+  bodyCache?: import('./mail/body-cache.ts').MessageBodyService
 }
 
 const DUMMY_PASSWORD_HASH = hashPassword('mailx-timing-equalizer-not-a-real-password')
@@ -389,6 +391,15 @@ export function buildApp(opts: AppOptions): FastifyInstance {
 
   // ── Mail accounts, folders, messages (M1) ─────────────────────────────────
   const gateway = opts.gateway ?? new ImapflowGateway()
+  const bodyCache =
+    opts.bodyCache ??
+    new MessageBodyService({
+      db,
+      config,
+      gateway,
+      now,
+      log: (fields, message) => app.log.info(fields, message),
+    })
   const scheduled =
     opts.scheduled ??
     new ScheduledSendService({
@@ -404,6 +415,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     config,
     now,
     gateway,
+    bodyCache,
     engine: opts.engine,
     sendRaw: opts.sendRaw,
     scheduled,
