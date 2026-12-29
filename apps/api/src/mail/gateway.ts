@@ -245,7 +245,11 @@ export class ImapflowGateway implements MailGateway {
       const lock = await client.getMailboxLock(path, { readOnly: true })
       try {
         const found = new Map<number, RemoteBody>()
-        for await (const msg of client.fetch(uids.join(','), { source: true }, { uid: true })) {
+        for await (const msg of client.fetch(
+          uids.join(','),
+          { uid: true, source: true },
+          { uid: true },
+        )) {
           const source = (msg as { source?: unknown }).source
           const uid = typeof (msg as { uid?: unknown }).uid === 'number' ? (msg as { uid: number }).uid : null
           if (uid === null || !Buffer.isBuffer(source)) continue
