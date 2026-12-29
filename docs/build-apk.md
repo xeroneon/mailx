@@ -5,16 +5,23 @@ minSdk 26, compile/target 36). Public APK channel (once the first release is
 cut): Forgejo `xeroneon/mailx-releases`, Obtainium source
 `https://git.xeroneon.dev/xeroneon/mailx-releases`.
 
-**Status: v1.8.0 latest (`android-v1.8.0`, release id 230, asset id 205) — Paper Signal
-icon release.** `mailx-native-v1.8.0.apk` (8,324,910 bytes, SHA-256
+**Status: v1.9.0 latest (`android-v1.9.0`, release id 232, asset id 207) — Paper
+Signal UI release.** `mailx-native-v1.9.0.apk` (8,831,698 bytes, SHA-256
+`57cb052a79a0ffd021944c453f72936562a445a93106268f5adb18b517e2658f`,
+versionCode 10900, 22/22 JVM tests) at
+`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.9.0`
+— every Compose screen (auth, connect, inbox, reader, compose, settings,
+drawer, splash) reskinned in Paper Signal; Archivo/Anton/Plex Mono bundled,
+light system bars, dead theme picker removed. Source commit `4224e45`; built
+from clean detached worktree `~/mailx-v1.9.0-wk`; **source signing env with
+`set -a; source ~/.secrets/xeroneon-mailx-android-signing.env; set +a`**.
+No mail/API changes (compatible with server 2.4.x).
+
+v1.8.0 (`android-v1.8.0`, release id 230, asset id 205) — Paper Signal icon
+release (`mailx-native-v1.8.0.apk`, 8,324,910 bytes, SHA-256
 `0125359b3dc39ad86ba2a900291887e02438c1948b887c82fafb7f72cc49115b`,
-versionCode 10800, 22/22 JVM tests) at
-`https://git.xeroneon.dev/xeroneon/mailx-releases/releases/tag/android-v1.8.0`
-— new adaptive background/foreground/monochrome layers, 24dp status glyph,
-matching Compose `LogoMark` (paper + lime wedge + ink chamfered slab + envelope
-+ lime seal); no mail/API changes (compatible with server 2.4.x). Built from
-clean detached worktree `~/mailx-v1.8.0-wk` at `c6cbb36`; **source signing env
-with `set -a; source ~/.secrets/xeroneon-mailx-android-signing.env; set +a`**.
+versionCode 10800, 22/22): adaptive/monochrome layers, 24dp status glyph,
+Compose `LogoMark`; source `c6cbb36`.
 
 v1.7.1 (`android-v1.7.1`, release id 226, asset id 202) — Space Glow
 "Nebula Envelope" launcher/in-app icon. `mailx-native-v1.7.1.apk`
