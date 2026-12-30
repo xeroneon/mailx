@@ -1,16 +1,23 @@
 package dev.xeroneon.mailx.ui.theme
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -18,13 +25,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.mailx.R
+import kotlin.math.pow
 
 /** Paper Signal palette — Graphic Realism for MailX. */
 val MxInk = Color(0xFF0A0B09)
 val MxPaper = Color(0xFFF2F0E8)
 val MxPaperHi = Color(0xFFFBFAF4)
 val MxPaperDim = Color(0xFFE6E3D7)
-val MxLime = Color(0xFFC8FF14)
+val MxLimeDefault = Color(0xFFC8FF14)
+private val MxLimeState = mutableStateOf(MxLimeDefault)
+/** Signal lime, or the Material You wallpaper accent when the switch is on. */
+val MxLime: Color get() = MxLimeState.value
+internal fun setMxAccent(color: Color) {
+    if (MxLimeState.value != color) MxLimeState.value = color
+}
 val MxLimeDeep = Color(0xFF9AC400)
 
 /** Die-cut chamfer used on slabs, tickets and form cards. */
@@ -126,14 +140,56 @@ private val MxTypography = Typography(
     labelLarge = TextStyle(fontFamily = MxMono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
 )
 
+private fun materialYouAccent(context: Context): Color {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return MxLimeDefault
+    val seed = dynamicLightColorScheme(context).primary
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(
+        android.graphics.Color.rgb(
+            (seed.red * 255f).toInt().coerceIn(0, 255),
+            (seed.green * 255f).toInt().coerceIn(0, 255),
+            (seed.blue * 255f).toInt().coerceIn(0, 255),
+        ),
+        hsv,
+    )
+    val hue = hsv[0]
+    val sat = hsv[1].coerceIn(0.55f, 0.90f)
+    val base = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat * 100f, 96f)))
+    fun lum(c: Color): Float {
+        fun ch(v: Float): Float = if (v <= 0.03928f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
+        return 0.2126f * ch(c.red) + 0.7152f * ch(c.green) + 0.0722f * ch(c.blue)
+    }
+    var accent = base
+    var mix = 0f
+    while (lum(accent) < 0.30f && mix < 1f) {
+        mix = (mix + 0.04f).coerceAtMost(1f)
+        accent = Color(
+            base.red + (MxPaperHi.red - base.red) * mix,
+            base.green + (MxPaperHi.green - base.green) * mix,
+            base.blue + (MxPaperHi.blue - base.blue) * mix,
+            1f,
+        )
+    }
+    return accent
+}
+
 @Composable
-fun MailXTheme(theme: String = "system", content: @Composable () -> Unit) {
+fun MailXTheme(theme: String = "system", dynamicAccent: Boolean = true, content: @Composable () -> Unit) {
     val dark = when (theme) {
         "dark" -> true
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val colors = if (dark) CarbonSignal else PaperSignal
+    val context = LocalContext.current
+    val accent = remember(dynamicAccent) {
+        if (dynamicAccent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) materialYouAccent(context) else MxLimeDefault
+    }
+    SideEffect { setMxAccent(accent) }
+    val colors = if (dark) {
+        CarbonSignal.copy(accent = accent, accentStrong = accent, accentSoft = accent, onAccent = MxInk)
+    } else {
+        PaperSignal.copy(accentSoft = accent, onAccent = accent)
+    }
     val scheme = if (dark) {
         darkColorScheme(
             primary = colors.accent,

@@ -41,7 +41,7 @@ fun MailXApp(app: MailXApplication) {
     val theme = controller.themePreview
         ?: controller.userSettings?.theme?.takeIf { it == "dark" || it == "light" }
         ?: controller.themePreference
-    MailXTheme(theme = theme) {
+    MailXTheme(theme = theme, dynamicAccent = controller.dynamicAccent) {
         val colors = LocalMx.current
         val context = LocalContext.current
         val activity = context as? ComponentActivity

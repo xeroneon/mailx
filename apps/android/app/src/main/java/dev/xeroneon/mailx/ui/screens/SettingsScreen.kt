@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import android.os.Build
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -273,6 +274,24 @@ fun SettingsScreen(controller: MailXController) {
                                 themeChoice = value
                                 controller.previewTheme(value)
                             },
+                        )
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("MATERIAL YOU ACCENT", color = colors.textSubtle, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                            Text(
+                                "Use the wallpaper colour for the lime accent; paper and ink stay Paper Signal.",
+                                color = colors.textSubtle, fontSize = 11.sp, lineHeight = 16.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        SettingsPill(
+                            label = if (controller.dynamicAccent) "On" else "Off",
+                            primary = controller.dynamicAccent,
+                            onClick = { controller.updateDynamicAccent(!controller.dynamicAccent) },
                         )
                     }
                 }

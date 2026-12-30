@@ -98,6 +98,7 @@ class MailXController(private val app: MailXApplication) {
     var settingsNotice by mutableStateOf<String?>(null)
         private set
     var themePreview by mutableStateOf<String?>(null)
+    var dynamicAccent by mutableStateOf(app.prefs.dynamicAccent())
         private set
     var contactSuggestions by mutableStateOf<List<ContactDto>>(emptyList())
         private set
@@ -942,6 +943,11 @@ class MailXController(private val app: MailXApplication) {
     fun closeSettings() {
         showSettings = false
         themePreview = null
+    }
+
+    fun updateDynamicAccent(enabled: Boolean) {
+        dynamicAccent = enabled
+        app.prefs.saveDynamicAccent(enabled)
     }
 
     fun previewTheme(theme: String) {

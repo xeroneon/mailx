@@ -45,11 +45,18 @@ class AppPrefs(context: Context) {
         prefs.edit().putString(KEY_THEME, theme).apply()
     }
 
+    fun dynamicAccent(): Boolean = prefs.getBoolean(KEY_DYNAMIC_ACCENT, true)
+
+    fun saveDynamicAccent(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DYNAMIC_ACCENT, enabled).apply()
+    }
+
     private companion object {
         const val KEY_ORIGIN = "server_origin"
         const val KEY_EMAIL = "account_email"
         const val KEY_PUSH_ENDPOINT = "push_endpoint"
         const val KEY_ACTIVE_ACCOUNT = "active_account_id"
         const val KEY_THEME = "theme"
+        const val KEY_DYNAMIC_ACCENT = "dynamic_accent"
     }
 }
